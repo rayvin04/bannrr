@@ -220,17 +220,19 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
       <video ref={videoRef} playsInline loop className="hidden" />
 
       {/* Subtle Site Cover Switcher (Batman & LEGO Website Background Only) */}
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.95 }}
-        onClick={cycleSiteWallpaper}
-        title={`Switch website cover (${siteWallpaper.label})`}
-        aria-label="Switch website background cover"
-        className="bannrr-glass absolute top-4 right-5 z-20 hidden items-center gap-2 rounded-xl border border-white/12 bg-[#10141C]/80 px-3 py-2 text-xs font-bold text-[#B8C1CF] backdrop-blur-xl transition-colors hover:border-white/24 hover:text-white md:inline-flex"
-      >
-        <ImageIcon className="size-3.5 text-[#E5BF6F]" />
-        {siteWallpaper.label}
-      </motion.button>
+      <div className="relative z-20 flex w-full justify-end">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.95 }}
+          onClick={cycleSiteWallpaper}
+          title={`Switch website cover (${siteWallpaper.label})`}
+          aria-label="Switch website background cover"
+          className="bannrr-glass hidden items-center gap-2 rounded-xl border border-white/12 bg-[#10141C]/80 px-3 py-1.5 text-xs font-bold text-[#B8C1CF] backdrop-blur-xl transition-colors hover:border-white/24 hover:text-white md:inline-flex"
+        >
+          <ImageIcon className="size-3.5 text-[#E5BF6F]" />
+          {siteWallpaper.label}
+        </motion.button>
+      </div>
 
       {/* Centered Live Preview with Subtle 3D Tilt & Smooth Layout Morph */}
       <div

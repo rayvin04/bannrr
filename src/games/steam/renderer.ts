@@ -302,13 +302,15 @@ function drawMicroWatermark(
 function drawAmbientCanvasBackdrop(
   ctx: CanvasRenderingContext2D,
   media: HTMLImageElement | HTMLVideoElement | null,
+  fallbackAvatar: HTMLImageElement | null,
   x: number,
   y: number,
   w: number,
   h: number,
   focalX: number,
   focalY: number,
-  scrimStrength: number
+  scrimStrength: number,
+  accentHex: string
 ) {
   ctx.save();
   ctx.fillStyle = '#0B0E13';
@@ -316,6 +318,29 @@ function drawAmbientCanvasBackdrop(
 
   if (media) {
     drawCoverMedia(ctx, media, x, y, w, h, focalX, focalY);
+  } else if (fallbackAvatar) {
+    // Rich blurred avatar ambiance when a Steam account has no Points Shop background
+    ctx.save();
+    ctx.filter = 'blur(42px) saturate(1.15)';
+    drawCoverMedia(ctx, fallbackAvatar, x - 40, y - 40, w + 80, h + 80, 0.5, 0.5);
+    ctx.restore();
+  } else {
+    // Subtle dark architectural radial lighting tinted with accent
+    const ar = parseInt(accentHex.slice(1, 3), 16) || 200;
+    const ag = parseInt(accentHex.slice(3, 5), 16) || 211;
+    const ab = parseInt(accentHex.slice(5, 7), 16) || 227;
+    const glow = ctx.createRadialGradient(
+      x + w * 0.5,
+      y + h * 0.35,
+      10,
+      x + w * 0.5,
+      y + h * 0.5,
+      Math.max(w, h) * 0.75
+    );
+    glow.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0.16)`);
+    glow.addColorStop(1, 'rgba(9, 11, 16, 1)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, w, h);
   }
 
   ctx.fillStyle = `rgba(9, 11, 16, ${Math.min(0.86, Math.max(0.24, scrimStrength))})`;
@@ -697,13 +722,15 @@ export function renderSteamCard(
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
+      assets.avatarImage,
       0,
       0,
       W,
       H,
       config.backdropFocalX,
       config.backdropFocalY,
-      config.scrimStrength
+      config.scrimStrength,
+      accent.primary
     );
     drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
 
@@ -738,102 +765,54 @@ export function renderSteamCard(
       drawMicroWatermark(ctx, W - 28, H - 20, 'right', 16);
     }
   } else if (config.layout === 'dossier') {
-    ctx.fillStyle = '#090C10';
-    ctx.fillRect(0, 0, W, H);
-    const pad = Math.round(Math.min(W, H) * 0.042);
-    const isVertical = H > W;
-
-    if (isVertical) {
-      const cardH = Math.round((H - pad * 2) * 0.64);
-      drawProfileCardBody(
-        ctx,
-        pad,
-        pad,
-        W - pad * 2,
-        cardH,
-        config,
-        assets,
-        displayName,
-        games,
-        accent,
-        timeSec,
-        0.96
-      );
-
-      const mediaY = pad + cardH + 22;
-      const mediaH = H - pad - mediaY;
-      ctx.save();
-      traceRoundedRect(ctx, pad, mediaY, W - pad * 2, mediaH, 22);
-      ctx.clip();
-      drawAmbientCanvasBackdrop(
-        ctx,
-        activeMedia,
-        pad,
-        mediaY,
-        W - pad * 2,
-        mediaH,
-        config.backdropFocalX,
-        config.backdropFocalY,
-        config.scrimStrength * 0.5
-      );
-      drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
-      ctx.restore();
-      strokeRoundedRect(ctx, pad, mediaY, W - pad * 2, mediaH, 22, 'rgba(255,255,255,0.12)', 1.5);
-    } else {
-      const cardW = Math.round((W - pad * 2) * 0.58);
-      const cardOnRight = config.cardPosition === 'right';
-      const cardX = cardOnRight ? W - pad - cardW : pad;
-      const mediaX = cardOnRight ? pad : pad + cardW + 24;
-      const mediaW = W - pad * 2 - cardW - 24;
-
-      drawProfileCardBody(
-        ctx,
-        cardX,
-        pad,
-        cardW,
-        H - pad * 2,
-        config,
-        assets,
-        displayName,
-        games,
-        accent,
-        timeSec,
-        0.96
-      );
-
-      ctx.save();
-      traceRoundedRect(ctx, mediaX, pad, mediaW, H - pad * 2, 22);
-      ctx.clip();
-      drawAmbientCanvasBackdrop(
-        ctx,
-        activeMedia,
-        mediaX,
-        pad,
-        mediaW,
-        H - pad * 2,
-        config.backdropFocalX,
-        config.backdropFocalY,
-        config.scrimStrength * 0.5
-      );
-      drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
-      ctx.restore();
-      strokeRoundedRect(ctx, mediaX, pad, mediaW, H - pad * 2, 22, 'rgba(255,255,255,0.12)', 1.5);
-    }
-
-    if (config.showWatermark) {
-      drawMicroWatermark(ctx, W - pad, H - 16, 'right', 15);
-    }
-  } else if (config.layout === 'poster') {
+    // Full-Width Editorial Dossier (ZERO empty black side box!)
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
+      assets.avatarImage,
       0,
       0,
       W,
       H,
       config.backdropFocalX,
       config.backdropFocalY,
-      config.scrimStrength * 0.72
+      Math.min(0.88, config.scrimStrength + 0.14),
+      accent.primary
+    );
+    drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
+
+    const pad = Math.round(Math.min(W, H) * 0.048);
+    drawProfileCardBody(
+      ctx,
+      pad,
+      pad,
+      W - pad * 2,
+      H - pad * 2,
+      config,
+      assets,
+      displayName,
+      games,
+      accent,
+      timeSec,
+      Math.max(0.92, config.cardOpacity)
+    );
+
+    if (config.showWatermark) {
+      drawMicroWatermark(ctx, W - pad - 20, H - pad - 12, 'right', 15);
+    }
+  } else if (config.layout === 'poster') {
+    drawAmbientCanvasBackdrop(
+      ctx,
+      activeMedia,
+      assets.avatarImage,
+      0,
+      0,
+      W,
+      H,
+      config.backdropFocalX,
+      config.backdropFocalY,
+      config.scrimStrength * 0.72,
+      accent.primary
     );
     drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
 
@@ -865,13 +844,15 @@ export function renderSteamCard(
       drawAmbientCanvasBackdrop(
         ctx,
         activeMedia,
+        assets.avatarImage,
         0,
         0,
         W,
         H,
         config.backdropFocalX,
         config.backdropFocalY,
-        Math.min(0.88, config.scrimStrength + 0.16)
+        Math.min(0.88, config.scrimStrength + 0.16),
+        accent.primary
       );
       drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
     }

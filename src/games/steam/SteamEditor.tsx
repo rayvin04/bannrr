@@ -44,8 +44,8 @@ const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 const SWITCH_SPRING = { type: 'spring' as const, bounce: 0.12, visualDuration: 0.24 };
 
 const LAYOUT_OPTIONS: Array<{ id: SteamLayoutId; name: string; tag: string }> = [
-  { id: 'cinema', name: 'Centered', tag: 'Profile Card' },
-  { id: 'dossier', name: 'Dossier', tag: 'Split View' },
+  { id: 'cinema', name: 'Centered', tag: 'Floating Card' },
+  { id: 'dossier', name: 'Full Banner', tag: 'Edge to Edge' },
   { id: 'poster', name: 'Poster', tag: '9:16 Reel' },
   { id: 'collector', name: 'Collector', tag: 'Clear Margin' },
 ];
@@ -1005,7 +1005,7 @@ export function SteamEditor() {
               </div>
 
               {/* Card Position (16:9 Landscape) */}
-              {isLandscape && (config.layout === 'cinema' || config.layout === 'dossier') ? (
+              {isLandscape && config.layout === 'cinema' ? (
                 <div className="border-t border-white/10 pt-5">
                   <div className="mb-2.5 text-sm font-bold text-[#DCE2EC]">Card Position</div>
                   <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/[0.06] p-1">
