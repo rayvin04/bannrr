@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { saveActiveSteamDraft } from '@/core/db/dexie';
 import { TopBar } from './TopBar';
@@ -18,16 +19,13 @@ export function BannrrStudio() {
   const [savedOpen, setSavedOpen] = useState(false);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Hydrate saved IndexedDB draft & media blobs on mount
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
-  // Flush draft to IndexedDB immediately if tab hides/closes so refresh never loses edits
   useEffect(() => {
     const flush = () => {
-      const current = useStudioStore.getState().config;
-      void saveActiveSteamDraft(current);
+      void saveActiveSteamDraft(useStudioStore.getState().config);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
@@ -40,7 +38,6 @@ export function BannrrStudio() {
     };
   }, []);
 
-  // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -67,24 +64,25 @@ export function BannrrStudio() {
   }, [undo, redo]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0C0F] lg:h-screen lg:overflow-hidden">
-      <TopBar
-        onOpenExport={() => setExportOpen(true)}
-        onOpenSaved={() => setSavedOpen(true)}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-dvh flex-col bg-[#090B0E] lg:h-dvh lg:overflow-hidden">
+        <TopBar
+          onOpenExport={() => setExportOpen(true)}
+          onOpenSaved={() => setSavedOpen(true)}
+        />
 
-      {/* Responsive Studio: Preview on top for phones, Left Rail + Right Stage on desktop */}
-      <main className="flex flex-1 flex-col-reverse lg:flex-row lg:overflow-hidden">
-        <SteamEditor />
-        <SteamStage videoRef={previewVideoRef} onOpenExport={() => setExportOpen(true)} />
-      </main>
+        <main className="flex flex-1 flex-col-reverse lg:flex-row lg:overflow-hidden">
+          <SteamEditor />
+          <SteamStage videoRef={previewVideoRef} onOpenExport={() => setExportOpen(true)} />
+        </main>
 
-      <ExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        getPreviewVideo={() => previewVideoRef.current}
-      />
-      <SavedSlotsModal open={savedOpen} onClose={() => setSavedOpen(false)} />
-    </div>
+        <ExportModal
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          getPreviewVideo={() => previewVideoRef.current}
+        />
+        <SavedSlotsModal open={savedOpen} onClose={() => setSavedOpen(false)} />
+      </div>
+    </MotionConfig>
   );
 }

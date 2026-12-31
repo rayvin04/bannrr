@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-sans), "Inter", system-ui, sans-serif;
-  --font-display: var(--font-display), "Space Grotesk", system-ui, sans-serif;
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -10,19 +10,17 @@
   color-scheme: dark;
 }
 
-* {
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
 html,
 body {
   height: 100%;
-  background-color: #0a0c0f;
-  color: #edeff2;
+  background-color: #090b0e;
+  color: #f3f5f8;
   font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
 }
 
-/* Subtle dark scrollbars */
+/* Custom dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -33,20 +31,20 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.28);
 }
 
-/* Crisp custom range sliders */
+/* Tactile Apple-inspired range sliders */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  background: rgba(255, 255, 255, 0.12);
-  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  height: 6px;
   border-radius: 999px;
   outline: none;
 }
@@ -54,24 +52,37 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
-  background: #edeff2;
-  border: 2px solid #0a0c0f;
+  background: #f5f7fa;
+  border: 2px solid #090b0e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: pointer;
-  transition: transform 120ms ease;
+  transition: transform 140ms ease-out;
 }
 
 input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+  transform: scale(1.1);
+}
+
+input[type="range"]::-webkit-slider-thumb:active {
+  transform: scale(0.95);
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
-  background: #edeff2;
-  border: 2px solid #0a0c0f;
+  background: #f5f7fa;
+  border: 2px solid #090b0e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .bannrr-glass {
+    background-color: #101319 !important;
+    backdrop-filter: none !important;
+  }
 }

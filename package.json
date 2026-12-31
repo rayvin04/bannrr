@@ -11,14 +11,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "clsx": "^2.1.1",
     "dexie": "^4.0.11",
     "lucide-react": "^0.511.0",
     "lz-string": "^1.5.0",
     "mediabunny": "^1.24.0",
+    "motion": "^15.0.4",
     "next": "^15.3.2",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.7.3",
     "zustand": "^5.0.5"
   },
   "devDependencies": {

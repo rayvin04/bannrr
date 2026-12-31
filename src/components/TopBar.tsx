@@ -1,35 +1,35 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
-  Check,
   Download,
   Loader2,
   Redo2,
   Search,
-  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { fetchSteamProfile } from '@/games/steam/api';
+import { cn } from '@/lib/cn';
 
 interface TopBarProps {
   onOpenExport: () => void;
   onOpenSaved: () => void;
 }
 
+const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
+
 export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [lookupFeedback, setLookupFeedback] = useState<{
-    kind: 'error' | 'info' | 'success';
-    text: string;
-  } | null>(null);
-  const [showMlbbPreview, setShowMlbbPreview] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'error' | 'info' | 'ok'; text: string } | null>(
+    null
+  );
+  const [showMlbb, setShowMlbb] = useState(false);
 
-  const saveStatus = useStudioStore((s) => s.saveStatus);
   const pastLen = useStudioStore((s) => s.past.length);
   const futureLen = useStudioStore((s) => s.future.length);
   const savedCount = useStudioStore((s) => s.savedSlots.length);
@@ -41,237 +41,241 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
     e.preventDefault();
     if (!query.trim() || loading) return;
     setLoading(true);
-    setLookupFeedback(null);
+    setFeedback(null);
 
     const res = await fetchSteamProfile(query);
     setLoading(false);
 
     if (res.ok) {
       applySteamProfile(res.data);
-      setLookupFeedback({
-        kind: 'success',
+      setFeedback({
+        kind: 'ok',
         text: res.data.isPrivateGames
-          ? `Loaded ${res.data.personaName} (game library is private — edit games manually in Profile)`
-          : `Loaded ${res.data.personaName}`,
+          ? `${res.data.personaName} loaded · Private library`
+          : `${res.data.personaName} loaded`,
       });
     } else {
-      setLookupFeedback({
+      setFeedback({
         kind: res.error.code === 'MISSING_API_KEY' ? 'info' : 'error',
-        text: res.error.message,
+        text:
+          res.error.code === 'MISSING_API_KEY'
+            ? 'STEAM_API_KEY missing in server env'
+            : res.error.message,
       });
     }
   }
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0D1015]/88 backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:flex-nowrap lg:px-5">
-          {/* Left: Brand + Standalone Game Switcher */}
-          <div className="flex items-center gap-3.5">
-            <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-[#F2F4F8]">
-              bannrr
-            </span>
+      <header className="bannrr-glass sticky top-0 z-30 border-b border-white/10 bg-[#0C0F14]/82 backdrop-blur-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:flex-nowrap lg:px-6">
+          {/* Brand + Game Switcher */}
+          <div className="flex items-center gap-4">
+            <span className="text-2xl font-extrabold text-white select-none">bannrr</span>
 
-            <div className="flex items-center rounded-lg border border-white/10 bg-[#141820] p-0.5 text-xs">
+            <div className="flex items-center rounded-xl bg-white/[0.06] p-1">
               <button
                 type="button"
-                className="rounded-md bg-[#222834] px-2.5 py-1 font-medium text-[#F2F4F8]"
+                className="relative rounded-lg px-3.5 py-1.5 text-sm font-bold text-white"
               >
-                Steam
+                <motion.span
+                  layoutId="active-game-pill"
+                  transition={SPRING}
+                  className="absolute inset-0 rounded-lg bg-white/14"
+                />
+                <span className="relative z-10">Steam</span>
               </button>
-              <button
+              <motion.button
                 type="button"
-                onClick={() => setShowMlbbPreview(true)}
-                className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[#8E98A8] transition hover:text-[#EDEFF2]"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setShowMlbb(true)}
+                className="flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-bold text-[#9AA4B4] transition-colors hover:text-white"
               >
                 MLBB
-                <span className="rounded bg-[#D4A853]/18 px-1.5 py-0.5 text-[10px] font-medium text-[#D4A853]">
-                  Next
+                <span className="rounded-md bg-[#D4A853]/20 px-1.5 py-0.5 text-xs font-bold text-[#E5BF6F]">
+                  Soon
                 </span>
-              </button>
+              </motion.button>
             </div>
           </div>
 
-          {/* Center: Direct Steam Profile Input */}
+          {/* Direct Steam Lookup */}
           <form
             onSubmit={handleLookup}
             className="order-3 flex w-full max-w-xl flex-1 items-center gap-2 lg:order-2"
           >
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#7C8797]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C96A8]" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Steam URL, vanity name, SteamID64, or Friend Code"
-                aria-label="Steam profile identifier"
-                className="w-full rounded-lg border border-white/10 bg-[#141820] py-1.5 pr-3 pl-8.5 text-sm text-[#EDEFF2] placeholder-[#6F7A8A] transition focus:border-[#D4A853]/60 focus:outline-none"
+                placeholder="Steam URL, ID, or Friend Code"
+                aria-label="Steam profile lookup"
+                className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] pr-4 pl-10 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
               />
             </div>
-            <button
+            <motion.button
               type="submit"
+              whileTap={{ scale: 0.97 }}
               disabled={loading || !query.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#1D222C] px-3.5 py-1.5 text-sm font-medium text-[#EDEFF2] transition hover:bg-[#262D3A] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/14 bg-white/10 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/16 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {loading ? <Loader2 className="size-4 animate-spin" /> : null}
               Load
-            </button>
+            </motion.button>
           </form>
 
-          {/* Right: Autosave status, Undo/Redo, Saved Slots, Export */}
+          {/* Actions */}
           <div className="order-2 flex items-center gap-2 lg:order-3">
-            <span
-              className="hidden items-center gap-1.5 text-xs text-[#8E98A8] xl:inline-flex"
-              title="All edits, screenshots, and video clips stay saved on your device in IndexedDB."
-            >
-              {saveStatus === 'saving' ? (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin text-[#D4A853]" />
-                  Saving locally
-                </>
-              ) : (
-                <>
-                  <Check className="h-3 w-3 text-[#6EC498]" />
-                  Saved locally
-                </>
-              )}
-            </span>
-
-            <div className="flex items-center rounded-lg border border-white/10 bg-[#141820] p-0.5">
-              <button
+            <div className="flex items-center rounded-xl bg-white/[0.06] p-1">
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.94 }}
                 onClick={undo}
                 disabled={pastLen === 0}
-                title="Undo (Ctrl+Z)"
                 aria-label="Undo"
-                className="rounded-md p-1.5 text-[#A0AAB8] transition hover:bg-white/5 hover:text-[#EDEFF2] disabled:opacity-30"
+                className="rounded-lg p-2 text-[#B8C1CF] transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
               >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
+                <Undo2 className="size-4" />
+              </motion.button>
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.94 }}
                 onClick={redo}
                 disabled={futureLen === 0}
-                title="Redo (Ctrl+Shift+Z)"
                 aria-label="Redo"
-                className="rounded-md p-1.5 text-[#A0AAB8] transition hover:bg-white/5 hover:text-[#EDEFF2] disabled:opacity-30"
+                className="rounded-lg p-2 text-[#B8C1CF] transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
               >
-                <Redo2 className="h-3.5 w-3.5" />
-              </button>
+                <Redo2 className="size-4" />
+              </motion.button>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={onOpenSaved}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#141820] px-2.5 py-1.5 text-xs font-medium text-[#CDD4DF] transition hover:bg-[#1C222D]"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-sm font-bold text-[#E5E9F0] transition-colors hover:bg-white/12"
             >
-              <Bookmark className="h-3.5 w-3.5 text-[#8E98A8]" />
+              <Bookmark className="size-4 text-[#A4AEBE]" />
               <span className="hidden sm:inline">Saved</span>
               {savedCount > 0 ? (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[#EDEFF2]">
+                <span className="rounded-md bg-white/14 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-xs font-bold text-white tabular-nums">
                   {savedCount}
                 </span>
               ) : null}
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={onOpenExport}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EDEFF2] px-3.5 py-1.5 text-sm font-semibold text-[#0B0E12] transition hover:bg-white"
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#F3F5F8] px-5 text-[15px] font-extrabold text-[#090B0E] transition-colors hover:bg-white"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="size-4 stroke-[2.4]" />
               Export
-            </button>
+            </motion.button>
           </div>
         </div>
 
-        {/* Inline Lookup Banner (when active) */}
-        {lookupFeedback ? (
-          <div
-            className={`flex items-center justify-between gap-3 border-t px-4 py-2 text-xs lg:px-5 ${
-              lookupFeedback.kind === 'error'
-                ? 'border-[#D95B66]/30 bg-[#D95B66]/10 text-[#F4B8BE]'
-                : lookupFeedback.kind === 'info'
-                  ? 'border-[#D4A853]/30 bg-[#D4A853]/10 text-[#EED5A3]'
-                  : 'border-[#6EC498]/30 bg-[#6EC498]/10 text-[#BEEAD3]'
-            }`}
-          >
-            <span>{lookupFeedback.text}</span>
-            <button
-              type="button"
-              onClick={() => setLookupFeedback(null)}
-              aria-label="Dismiss message"
-              className="rounded p-0.5 opacity-75 hover:opacity-100"
+        {/* Inline Lookup Status */}
+        <AnimatePresence initial={false}>
+          {feedback ? (
+            <motion.div
+              key="lookup-feedback"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING}
+              className={cn(
+                'flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm font-semibold lg:px-6',
+                feedback.kind === 'error' &&
+                  'border-[#D95B66]/35 bg-[#D95B66]/14 text-[#F8C2C7]',
+                feedback.kind === 'info' &&
+                  'border-[#D4A853]/35 bg-[#D4A853]/14 text-[#F2DAA7]',
+                feedback.kind === 'ok' &&
+                  'border-[#6EC498]/35 bg-[#6EC498]/14 text-[#C6F0DA]'
+              )}
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : null}
-      </header>
-
-      {/* Upcoming MLBB Studio Preview Modal */}
-      {showMlbbPreview ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={() => setShowMlbbPreview(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-white/12 bg-[#11151C] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D4A853]/15 px-2.5 py-0.5 text-xs font-medium text-[#D4A853]">
-                  <Sparkles className="h-3 w-3" />
-                  Game Module #2
-                </span>
-                <h2 className="mt-2 font-[family-name:var(--font-display)] text-xl font-bold text-[#F2F4F8]">
-                  Mobile Legends Studio
-                </h2>
-              </div>
+              <span>{feedback.text}</span>
               <button
                 type="button"
-                onClick={() => setShowMlbbPreview(false)}
-                className="rounded-lg p-1 text-[#8E98A8] hover:bg-white/5 hover:text-[#EDEFF2]"
+                onClick={() => setFeedback(null)}
+                aria-label="Dismiss status"
+                className="rounded-lg p-1 hover:bg-white/10"
               >
-                <X className="h-4 w-4" />
+                <X className="size-4" />
               </button>
-            </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </header>
 
-            <p className="mt-3 text-sm leading-relaxed text-[#9BA6B6]">
-              Bannrr builds one standalone game studio at a time so every feature matches what players
-              actually post. Next up after Steam v1:
-            </p>
-
-            <ul className="mt-4 space-y-2 text-sm text-[#CDD4DF]">
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4A853]" />
-                LF Duo, Trio, 5-Man & Squad cards with copyable Facebook/Reddit/Discord captions
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4A853]" />
-                1-click client-side AI hero cutout from your own in-game screenshots
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4A853]" />
-                Savage & Maniac 9:16 MP4 highlight export powered by the same browser engine
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D4A853]" />
-                100% original open-source SVG role & rank emblems (zero scraped assets)
-              </li>
-            </ul>
-
-            <button
-              type="button"
-              onClick={() => setShowMlbbPreview(false)}
-              className="mt-6 w-full rounded-lg bg-[#EDEFF2] py-2 text-sm font-semibold text-[#0B0E12] transition hover:bg-white"
+      {/* MLBB Next Module Sheet */}
+      <AnimatePresence>
+        {showMlbb ? (
+          <motion.div
+            key="mlbb-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+            onClick={() => setShowMlbb(false)}
+          >
+            <motion.div
+              key="mlbb-dialog"
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={SPRING}
+              className="w-full max-w-md rounded-2xl border border-white/14 bg-[#12161D] p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
             >
-              Back to Steam Studio
-            </button>
-          </div>
-        </div>
-      ) : null}
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="inline-block rounded-lg bg-[#D4A853]/20 px-2.5 py-1 text-xs font-bold text-[#E5BF6F]">
+                    Next Studio
+                  </span>
+                  <h2 className="mt-2.5 text-2xl font-extrabold text-balance text-white">
+                    Mobile Legends
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMlbb(false)}
+                  aria-label="Close"
+                  className="rounded-xl p-2 text-[#9AA4B4] hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                {['LF Duo & 5-Man', 'AI Hero Cutout', 'Savage MP4 Clips', 'Role & Rank Icons'].map(
+                  (item) => (
+                    <div
+                      key={item}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-sm font-bold text-[#E6EAF0]"
+                    >
+                      {item}
+                    </div>
+                  )
+                )}
+              </div>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setShowMlbb(false)}
+                className="mt-6 h-11 w-full rounded-xl bg-[#F3F5F8] text-[15px] font-extrabold text-[#090B0E] transition-colors hover:bg-white"
+              >
+                Back to Steam
+              </motion.button>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </>
   );
 }

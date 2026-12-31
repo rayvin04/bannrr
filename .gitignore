@@ -6,5 +6,6 @@ out/
 .env.*.local
 .DS_Store
 *.log
+*.tsbuildinfo
 npm-debug.log*
 .vercel

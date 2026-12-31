@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Check,
@@ -29,6 +30,8 @@ interface ExportModalProps {
   getPreviewVideo: () => HTMLVideoElement | null;
 }
 
+const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
+
 export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps) {
   const config = useStudioStore((s) => s.config);
   const uploadedBackdropUrl = useStudioStore((s) => s.uploadedBackdropUrl);
@@ -54,8 +57,6 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     }
   }, [open]);
 
-  if (!open) return null;
-
   const dims = ASPECT_DIMENSIONS[config.aspectRatio];
   const baseName = slugifyFilename(config.displayNameOverride || config.profile.personaName);
   const hasClip = config.backdropType === 'clip' && Boolean(clipObjectUrl);
@@ -71,13 +72,9 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
       const { blob, dataUrl } = await renderSteamCardToPng(config, assets, getPreviewVideo());
       setPngPreviewUrl(dataUrl);
       const mode = await deliverExportFile(blob, `${baseName}-bannrr.png`);
-      setStatusMessage(
-        mode === 'shared'
-          ? 'Opened device share sheet. You can also long-press the preview below to save.'
-          : `Downloaded ${baseName}-bannrr.png (${dims.width}×${dims.height})`
-      );
+      setStatusMessage(mode === 'shared' ? 'Shared PNG' : `Saved ${baseName}-bannrr.png`);
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'PNG export failed.');
+      setStatusMessage(err instanceof Error ? err.message : 'PNG export failed');
     } finally {
       setPngBusy(false);
     }
@@ -86,7 +83,7 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   async function handleExportMp4() {
     setMp4Busy(true);
     setMp4Progress(2);
-    setMp4Stage('Preparing renderer');
+    setMp4Stage('Starting');
     setStatusMessage(null);
 
     try {
@@ -104,15 +101,9 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
       });
       const filename = `${baseName}-bannrr.${result.extension}`;
       await deliverExportFile(result.blob, filename);
-      setStatusMessage(
-        `Exported ${filename} (${clipDuration.toFixed(1)}s${hasClip && !config.clip.muted ? ', with audio' : ', silent'})`
-      );
+      setStatusMessage(`Saved ${filename}`);
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error
-          ? err.message
-          : 'Video export failed. Try Chrome or Edge for hardware WebCodecs MP4.'
-      );
+      setStatusMessage(err instanceof Error ? err.message : 'MP4 export failed');
     } finally {
       setMp4Busy(false);
     }
@@ -123,9 +114,9 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2200);
+      setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      setStatusMessage('Copy failed — copy the link manually from your address bar.');
+      setStatusMessage('Copy failed');
     }
   }
 
@@ -133,147 +124,169 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     const json = exportBackupJson();
     const blob = new Blob([json], { type: 'application/json' });
     void deliverExportFile(blob, `${baseName}.bannrr.json`);
-    setStatusMessage('Downloaded local project backup (.bannrr.json).');
+    setStatusMessage('Saved backup');
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-      onClick={() => (!mp4Busy ? onClose() : undefined)}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/12 bg-[#11151C] p-6 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-lg font-bold text-[#F2F4F8]">
-              Export banner
-            </h2>
-            <p className="mt-0.5 font-[family-name:var(--font-mono)] text-xs text-[#8E98A8]">
-              {dims.width}×{dims.height} ({config.aspectRatio}) · Rendered locally in your browser
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={mp4Busy}
-            onClick={onClose}
-            className="rounded-lg p-1 text-[#8E98A8] hover:bg-white/5 hover:text-[#EDEFF2] disabled:opacity-30"
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          key="export-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          onClick={() => (!mp4Busy ? onClose() : undefined)}
+        >
+          <motion.div
+            key="export-dialog"
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={SPRING}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/14 bg-[#12161D] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {inApp ? (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 p-3 text-xs leading-relaxed text-[#EED5A3]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              You opened Bannrr inside an in-app browser (Facebook, Messenger, TikTok, or Discord).
-              If downloads are blocked, tap the top menu (<span className="font-semibold">...</span>
-              ) and pick <span className="font-semibold">Open in Chrome / Safari</span> — or
-              long-press the PNG preview below to save.
-            </div>
-          </div>
-        ) : null}
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            disabled={pngBusy || mp4Busy}
-            onClick={handleExportPng}
-            className="flex flex-col items-start gap-2 rounded-xl border border-white/12 bg-[#171C25] p-4 text-left transition hover:border-white/25 hover:bg-[#1D2330] disabled:opacity-50"
-          >
-            <div className="flex w-full items-center justify-between">
-              <ImageIcon className="h-5 w-5 text-[#EDEFF2]" />
-              {pngBusy ? <Loader2 className="h-4 w-4 animate-spin text-[#D4A853]" /> : <Download className="h-4 w-4 text-[#8E98A8]" />}
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-[#F2F4F8]">Download PNG</div>
-              <div className="mt-0.5 text-xs text-[#8E98A8]">
-                Crisp {dims.width}×{dims.height} static image
-                {config.layout === 'collector' && config.transparentOuter ? ' (transparent edge)' : ''}
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-extrabold text-balance text-white">Export</h2>
+                <p className="mt-1 font-[family-name:var(--font-mono)] text-sm font-semibold text-[#9AA4B4] tabular-nums">
+                  {dims.width}×{dims.height} · {config.aspectRatio}
+                </p>
               </div>
+              <button
+                type="button"
+                disabled={mp4Busy}
+                onClick={onClose}
+                aria-label="Close export"
+                className="rounded-xl p-2 text-[#9AA4B4] hover:bg-white/10 hover:text-white disabled:opacity-30"
+              >
+                <X className="size-5" />
+              </button>
             </div>
-          </button>
 
-          <button
-            type="button"
-            disabled={mp4Busy || pngBusy}
-            onClick={handleExportMp4}
-            className="flex flex-col items-start gap-2 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/10 p-4 text-left transition hover:border-[#D4A853]/60 hover:bg-[#D4A853]/16 disabled:opacity-50"
-          >
-            <div className="flex w-full items-center justify-between">
-              <Film className="h-5 w-5 text-[#D4A853]" />
-              {mp4Busy ? <Loader2 className="h-4 w-4 animate-spin text-[#D4A853]" /> : <Download className="h-4 w-4 text-[#D4A853]" />}
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-[#F2F4F8]">Export MP4</div>
-              <div className="mt-0.5 text-xs text-[#B9B09A]">
-                {hasClip
-                  ? `${clipDuration.toFixed(1)}s highlight clip${config.clip.muted ? ' (muted)' : ' + audio'}`
-                  : '4.0s smooth motion loop (H.264)'}
+            {inApp ? (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/12 px-3.5 py-3 text-sm font-bold text-[#F2DAA7]">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>Open in Chrome or Safari for MP4</span>
               </div>
+            ) : null}
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                disabled={pngBusy || mp4Busy}
+                onClick={handleExportPng}
+                className="flex flex-col items-start gap-3 rounded-2xl border border-white/14 bg-white/[0.06] p-5 text-left transition-colors hover:border-white/28 hover:bg-white/10 disabled:opacity-50"
+              >
+                <div className="flex w-full items-center justify-between">
+                  <ImageIcon className="size-6 text-white" />
+                  {pngBusy ? (
+                    <Loader2 className="size-5 animate-spin text-[#E5BF6F]" />
+                  ) : (
+                    <Download className="size-5 text-[#A4AEBE]" />
+                  )}
+                </div>
+                <div>
+                  <div className="text-base font-extrabold text-white">Export PNG</div>
+                  <div className="mt-0.5 text-sm font-semibold text-[#9AA4B4]">
+                    {config.layout === 'collector' && config.transparentOuter
+                      ? 'Clear Margin'
+                      : 'Full Resolution'}
+                  </div>
+                </div>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                disabled={mp4Busy || pngBusy}
+                onClick={handleExportMp4}
+                className="flex flex-col items-start gap-3 rounded-2xl border border-[#D4A853]/45 bg-[#D4A853]/14 p-5 text-left transition-colors hover:border-[#D4A853]/75 hover:bg-[#D4A853]/20 disabled:opacity-50"
+              >
+                <div className="flex w-full items-center justify-between">
+                  <Film className="size-6 text-[#E5BF6F]" />
+                  {mp4Busy ? (
+                    <Loader2 className="size-5 animate-spin text-[#E5BF6F]" />
+                  ) : (
+                    <Download className="size-5 text-[#E5BF6F]" />
+                  )}
+                </div>
+                <div>
+                  <div className="text-base font-extrabold text-white">Export MP4</div>
+                  <div className="mt-0.5 text-sm font-semibold text-[#D6C39A] tabular-nums">
+                    {hasClip
+                      ? `${clipDuration.toFixed(1)}s · ${config.clip.muted ? 'Muted' : 'Audio'}`
+                      : '4.0s Loop'}
+                  </div>
+                </div>
+              </motion.button>
             </div>
-          </button>
-        </div>
 
-        {mp4Busy ? (
-          <div className="mt-4 rounded-xl border border-white/10 bg-[#141820] p-3.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#CDD4DF]">{mp4Stage}</span>
-              <span className="font-[family-name:var(--font-mono)] text-[#D4A853]">
-                {mp4Progress}%
-              </span>
+            {mp4Busy ? (
+              <div className="mt-4 rounded-xl border border-white/12 bg-white/[0.04] p-4">
+                <div className="flex items-center justify-between text-sm font-bold">
+                  <span className="text-white">{mp4Stage}</span>
+                  <span className="font-[family-name:var(--font-mono)] text-[#E5BF6F] tabular-nums">
+                    {mp4Progress}%
+                  </span>
+                </div>
+                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/12">
+                  <div
+                    className="h-full rounded-full bg-[#D4A853] transition-all duration-150"
+                    style={{ width: `${mp4Progress}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {statusMessage ? (
+              <div className="mt-4 rounded-xl border border-white/12 bg-white/[0.06] px-4 py-3 text-sm font-bold text-white">
+                {statusMessage}
+              </div>
+            ) : null}
+
+            {pngPreviewUrl ? (
+              <div className="mt-4 rounded-2xl border border-white/12 bg-[#090B0E] p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={pngPreviewUrl}
+                  alt="Exported PNG Preview"
+                  className="max-h-56 w-full rounded-xl object-contain"
+                />
+              </div>
+            ) : null}
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/10 pt-5">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={handleCopyShareLink}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] text-sm font-bold text-white transition-colors hover:bg-white/12"
+              >
+                {copiedLink ? (
+                  <Check className="size-4 text-[#6EC498]" />
+                ) : (
+                  <Link2 className="size-4" />
+                )}
+                {copiedLink ? 'Copied' : 'Copy Link'}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={handleDownloadJsonBackup}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] text-sm font-bold text-white transition-colors hover:bg-white/12"
+              >
+                <FileJson className="size-4" />
+                Save Backup
+              </motion.button>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-[#D4A853] transition-all duration-150"
-                style={{ width: `${mp4Progress}%` }}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {statusMessage ? (
-          <div className="mt-4 rounded-xl border border-white/10 bg-[#151A22] px-3.5 py-2.5 text-xs text-[#CDD4DF]">
-            {statusMessage}
-          </div>
-        ) : null}
-
-        {pngPreviewUrl ? (
-          <div className="mt-4 rounded-xl border border-white/10 bg-[#0B0E12] p-3">
-            <p className="mb-2 text-xs text-[#8E98A8]">
-              Preview ready — right-click or long-press image to save directly:
-            </p>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={pngPreviewUrl}
-              alt="Exported Steam Banner PNG"
-              className="max-h-56 w-full rounded-lg object-contain"
-            />
-          </div>
-        ) : null}
-
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#171C25] px-3 py-2 text-xs font-medium text-[#CDD4DF] transition hover:bg-[#1E2531]"
-          >
-            {copiedLink ? <Check className="h-3.5 w-3.5 text-[#6EC498]" /> : <Link2 className="h-3.5 w-3.5" />}
-            {copiedLink ? 'Share link copied' : 'Copy preset link'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDownloadJsonBackup}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#171C25] px-3 py-2 text-xs font-medium text-[#CDD4DF] transition hover:bg-[#1E2531]"
-          >
-            <FileJson className="h-3.5 w-3.5" />
-            Save .bannrr.json
-          </button>
-        </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }

@@ -1,13 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   Film,
   ImagePlus,
   LayoutGrid,
   RotateCcw,
-  SlidersHorizontal,
   Trash2,
   User,
   Volume2,
@@ -22,18 +22,29 @@ import {
   type AspectRatioId,
   type SteamLayoutId,
 } from './types';
+import { cn } from '@/lib/cn';
 
-type EditorTab = 'profile' | 'media' | 'layout';
+type EditorTab = 'profile' | 'media' | 'style';
 
-const STATUS_PRESETS = ['Playing Story Mode', 'LF Co-op', '100% Hunter', 'Chill Night'];
-const HIGHLIGHT_PRESETS = ['HIGHLIGHT', 'BOSS FIGHT', 'CLUTCH', '100%'];
+const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
+const SWITCH_SPRING = { type: 'spring' as const, bounce: 0.12, visualDuration: 0.24 };
 
-const LAYOUT_OPTIONS: Array<{ id: SteamLayoutId; name: string; desc: string }> = [
-  { id: 'cinema', name: 'Cinema Frame', desc: 'Full-bleed shot or clip with lower HUD' },
-  { id: 'dossier', name: 'Dossier Split', desc: 'Matte editorial column + framed shot' },
-  { id: 'poster', name: 'Reel Poster', desc: 'Built for 9:16 TikTok, Reels & Stories' },
-  { id: 'collector', name: 'Collector Card', desc: 'Framed floating card (supports clear edge)' },
+const STATUS_CHIPS = ['Story Mode', 'LF Co-op', '100% Run', 'Chill'];
+const HIGHLIGHT_CHIPS = ['HIGHLIGHT', 'BOSS', 'CLUTCH', '100%'];
+
+const LAYOUT_OPTIONS: Array<{ id: SteamLayoutId; name: string; tag: string }> = [
+  { id: 'cinema', name: 'Cinema', tag: 'Full Bleed' },
+  { id: 'dossier', name: 'Dossier', tag: 'Split View' },
+  { id: 'poster', name: 'Poster', tag: '9:16 Reel' },
+  { id: 'collector', name: 'Collector', tag: 'Framed Card' },
 ];
+
+const RATIO_LABELS: Record<AspectRatioId, string> = {
+  '16:9': 'Banner',
+  '4:5': 'Feed',
+  '9:16': 'Reels',
+  '1:1': 'Square',
+};
 
 function formatSeconds(sec: number): string {
   const safe = Math.max(0, sec);
@@ -42,39 +53,71 @@ function formatSeconds(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${rem.toFixed(1).padStart(4, '0')}`;
 }
 
-function ToggleRow({
+function SpringSwitch({
   label,
   checked,
   onChange,
-  hint,
 }: {
   label: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  hint?: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5">
-      <div>
-        <div className="text-sm text-[#DCE1E9]">{label}</div>
-        {hint ? <div className="text-[11px] text-[#7D8797]">{hint}</div> : null}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-          checked ? 'bg-[#D4A853]' : 'bg-white/15'
-        }`}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-white/[0.03]"
+    >
+      <span className="text-[15px] font-bold text-[#EEF1F5]">{label}</span>
+      <span
+        className={cn(
+          'flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors',
+          checked ? 'justify-end bg-[#D4A853]' : 'justify-start bg-white/16'
+        )}
       >
-        <span
-          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-[#0A0C0F] transition-transform ${
-            checked ? 'translate-x-4.5' : 'translate-x-1'
-          }`}
+        <motion.span
+          layout
+          transition={SWITCH_SPRING}
+          className="size-5 rounded-full bg-[#090B0E] shadow-sm"
         />
-      </button>
-    </label>
+      </span>
+    </button>
+  );
+}
+
+function ToggleChip({
+  label,
+  active,
+  onToggle,
+}: {
+  label: string;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.96 }}
+      onClick={onToggle}
+      className={cn(
+        'flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-bold transition-colors',
+        active
+          ? 'border-[#D4A853]/65 bg-[#D4A853]/16 text-white'
+          : 'border-white/10 bg-white/[0.04] text-[#9AA4B4] hover:border-white/20 hover:text-[#E5E9F0]'
+      )}
+    >
+      <span className="truncate">{label}</span>
+      <span
+        className={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-full transition-colors',
+          active ? 'bg-[#D4A853] text-[#090B0E]' : 'bg-white/10 text-transparent'
+        )}
+      >
+        <Check className="size-3 stroke-[3]" />
+      </span>
+    </motion.button>
   );
 }
 
@@ -98,7 +141,7 @@ export function SteamEditor() {
     if (!file) return;
     setUploadError(null);
     if (!file.type.startsWith('image/')) {
-      setUploadError('Choose a JPG, PNG, or WebP screenshot.');
+      setUploadError('JPG, PNG, or WebP only');
       return;
     }
     await uploadCustomBackdrop(file);
@@ -108,11 +151,11 @@ export function SteamEditor() {
     if (!file) return;
     setUploadError(null);
     if (!file.type.startsWith('video/')) {
-      setUploadError('Choose an MP4, WebM, or MOV gameplay clip.');
+      setUploadError('MP4, WebM, or MOV only');
       return;
     }
     if (file.size > 150 * 1024 * 1024) {
-      setUploadError('Keep clips under 150 MB for smooth browser export.');
+      setUploadError('Max clip size: 150 MB');
       return;
     }
 
@@ -123,11 +166,11 @@ export function SteamEditor() {
         v.preload = 'metadata';
         v.src = tempUrl;
         v.onloadedmetadata = () => resolve(Number.isFinite(v.duration) ? v.duration : 8);
-        v.onerror = () => reject(new Error('Could not read video metadata'));
+        v.onerror = () => reject(new Error('Decode failed'));
       });
       await uploadHighlightClip(file, duration);
     } catch {
-      setUploadError('Browser could not decode this video format. Try standard MP4 (H.264).');
+      setUploadError('Unsupported video codec');
     } finally {
       URL.revokeObjectURL(tempUrl);
     }
@@ -166,637 +209,684 @@ export function SteamEditor() {
   const clipSpan = Math.max(0, config.clip.trimEnd - config.clip.trimStart);
 
   return (
-    <aside className="flex h-full flex-col border-t border-white/10 bg-[#101319]/92 backdrop-blur-md lg:w-[392px] lg:shrink-0 lg:border-t-0 lg:border-r">
-      {/* 3 Straight-to-the-Point Tabs */}
-      <div className="grid grid-cols-3 border-b border-white/10 bg-[#0D1015]/75 p-1.5">
-        {(
-          [
-            { id: 'profile', label: 'Profile', icon: User },
-            { id: 'media', label: 'Backdrop & Clip', icon: Film },
-            { id: 'layout', label: 'Layout', icon: LayoutGrid },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
-                active
-                  ? 'bg-[#1D232E] text-[#F2F4F8]'
-                  : 'text-[#8792A3] hover:text-[#DCE1E9]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {item.label}
-            </button>
-          );
-        })}
+    <aside className="bannrr-glass flex h-full flex-col border-t border-white/10 bg-[#0E1218]/90 backdrop-blur-xl lg:w-[424px] lg:shrink-0 lg:border-t-0 lg:border-r">
+      {/* Bold Sliding Segment Tabs */}
+      <div className="border-b border-white/10 p-3">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.06] p-1">
+          {(
+            [
+              { id: 'profile', label: 'Profile', icon: User },
+              { id: 'media', label: 'Media', icon: Film },
+              { id: 'style', label: 'Style', icon: LayoutGrid },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  'relative flex h-10 items-center justify-center gap-2 rounded-xl text-[15px] font-bold transition-colors',
+                  active ? 'text-white' : 'text-[#96A0B0] hover:text-[#E5E9F0]'
+                )}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId="editor-tab-pill"
+                    transition={SPRING}
+                    className="absolute inset-0 rounded-xl bg-white/14 shadow-sm"
+                  />
+                ) : null}
+                <Icon className="relative z-10 size-4" />
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Tab Body */}
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-5">
-        {tab === 'profile' ? (
-          <>
-            {/* Active Steam Profile Summary */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#151922] p-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-semibold text-[#F2F4F8]">
-                    {config.profile.personaName}
-                  </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                      config.profile.isDemo
-                        ? 'bg-[#D4A853]/18 text-[#D4A853]'
-                        : 'bg-[#6EC498]/18 text-[#6EC498]'
-                    }`}
-                  >
-                    {config.profile.isDemo ? 'Demo' : 'Live Steam'}
-                  </span>
+      {/* Animated Tab Panels */}
+      <div className="flex-1 overflow-y-auto p-5">
+        <AnimatePresence mode="wait" initial={false}>
+          {tab === 'profile' ? (
+            <motion.div
+              key="tab-profile"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-6"
+            >
+              {/* Identity Fields */}
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-2 block text-sm font-bold text-[#DCE2EC]">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    value={config.displayNameOverride}
+                    onChange={(e) => patchConfig({ displayNameOverride: e.target.value })}
+                    placeholder={config.profile.personaName}
+                    className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                  />
                 </div>
-                <div className="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[11px] text-[#7D8797]">
-                  Friend Code {config.profile.friendCode || '—'}
+
+                <div>
+                  <label className="mb-2 block text-sm font-bold text-[#DCE2EC]">Tagline</label>
+                  <input
+                    type="text"
+                    value={config.tagline}
+                    onChange={(e) => patchConfig({ tagline: e.target.value })}
+                    placeholder="Short bio"
+                    className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-bold text-[#DCE2EC]">Status</label>
+                  <input
+                    type="text"
+                    value={config.statusTag}
+                    onChange={(e) => patchConfig({ statusTag: e.target.value })}
+                    placeholder="None"
+                    className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                  />
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {STATUS_CHIPS.map((preset) => (
+                      <motion.button
+                        key={preset}
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => patchConfig({ statusTag: preset })}
+                        className={cn(
+                          'rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors',
+                          config.statusTag === preset
+                            ? 'border-[#D4A853]/70 bg-[#D4A853]/18 text-white'
+                            : 'border-white/10 bg-white/[0.05] text-[#B8C1CF] hover:border-white/20 hover:text-white'
+                        )}
+                      >
+                        {preset}
+                      </motion.button>
+                    ))}
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={resetToDemo}
-                title="Reset to Demo Profile"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#1C212C] px-2.5 py-1.5 text-xs text-[#A8B2C1] hover:text-[#EDEFF2]"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Reset
-              </button>
-            </div>
 
-            {/* Identity Overrides */}
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#9BA6B6]">
-                  Display name override
-                </label>
-                <input
-                  type="text"
-                  value={config.displayNameOverride}
-                  onChange={(e) => patchConfig({ displayNameOverride: e.target.value })}
-                  placeholder={config.profile.personaName}
-                  className="w-full rounded-lg border border-white/10 bg-[#151922] px-3 py-2 text-sm text-[#EDEFF2] placeholder-[#646F80] focus:border-[#D4A853]/60 focus:outline-none"
-                />
+              {/* Card Visibility Chips */}
+              <div className="border-t border-white/10 pt-5">
+                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Card Details</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <ToggleChip
+                    label="Level"
+                    active={config.showLevel}
+                    onToggle={() => patchConfig({ showLevel: !config.showLevel })}
+                  />
+                  <ToggleChip
+                    label="Stats"
+                    active={config.showStats}
+                    onToggle={() => patchConfig({ showStats: !config.showStats })}
+                  />
+                  <ToggleChip
+                    label="Top Games"
+                    active={config.showTopGames}
+                    onToggle={() => patchConfig({ showTopGames: !config.showTopGames })}
+                  />
+                  <ToggleChip
+                    label="Avatar Frame"
+                    active={config.showAvatarFrame}
+                    onToggle={() => patchConfig({ showAvatarFrame: !config.showAvatarFrame })}
+                  />
+                  <ToggleChip
+                    label="Friend Code"
+                    active={config.showFriendCode}
+                    onToggle={() => patchConfig({ showFriendCode: !config.showFriendCode })}
+                  />
+                  <ToggleChip
+                    label="QR Code"
+                    active={config.showQrCode}
+                    onToggle={() => patchConfig({ showQrCode: !config.showQrCode })}
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#9BA6B6]">
-                  Tagline
-                </label>
-                <input
-                  type="text"
-                  value={config.tagline}
-                  onChange={(e) => patchConfig({ tagline: e.target.value })}
-                  placeholder="Short bio, favorite genre, or LFG note"
-                  className="w-full rounded-lg border border-white/10 bg-[#151922] px-3 py-2 text-sm text-[#EDEFF2] placeholder-[#646F80] focus:border-[#D4A853]/60 focus:outline-none"
+              {/* Custom Games Override */}
+              <div className="border-t border-white/10 pt-5">
+                <SpringSwitch
+                  label="Custom Games"
+                  checked={config.useManualGames}
+                  onChange={(v) => patchConfig({ useManualGames: v })}
                 />
-              </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#9BA6B6]">
-                  Status badge
-                </label>
-                <input
-                  type="text"
-                  value={config.statusTag}
-                  onChange={(e) => patchConfig({ statusTag: e.target.value })}
-                  placeholder="Leave blank to hide"
-                  className="w-full rounded-lg border border-white/10 bg-[#151922] px-3 py-2 text-sm text-[#EDEFF2] placeholder-[#646F80] focus:border-[#D4A853]/60 focus:outline-none"
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {STATUS_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => patchConfig({ statusTag: preset })}
-                      className="rounded-md border border-white/10 bg-[#161B24] px-2 py-1 text-[11px] text-[#9BA6B6] transition hover:border-white/20 hover:text-[#EDEFF2]"
+                <AnimatePresence initial={false}>
+                  {config.useManualGames ? (
+                    <motion.div
+                      key="manual-games"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={SPRING}
+                      className="overflow-hidden"
                     >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
+                      <div className="mt-3 space-y-2.5">
+                        {config.manualGames.map((row, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={row.name}
+                              onChange={(e) => {
+                                const next = [...config.manualGames];
+                                next[idx] = { ...next[idx], name: e.target.value };
+                                patchConfig({ manualGames: next });
+                              }}
+                              placeholder={`Game ${idx + 1}`}
+                              className="h-10 flex-1 rounded-xl border border-white/12 bg-white/[0.06] px-3 text-sm font-semibold text-white placeholder-[#7C8698] focus:border-[#D4A853] focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={row.hours}
+                              onChange={(e) => {
+                                const next = [...config.manualGames];
+                                next[idx] = { ...next[idx], hours: e.target.value };
+                                patchConfig({ manualGames: next });
+                              }}
+                              placeholder="Hrs"
+                              className="h-10 w-20 rounded-xl border border-white/12 bg-white/[0.06] px-3 font-[family-name:var(--font-mono)] text-sm font-bold text-white tabular-nums placeholder-[#7C8698] focus:border-[#D4A853] focus:outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
-            </div>
 
-            {/* Card Elements */}
-            <div className="space-y-1 border-t border-white/10 pt-4">
-              <ToggleRow
-                label="Steam Level badge"
-                checked={config.showLevel}
-                onChange={(v) => patchConfig({ showLevel: v })}
-              />
-              <ToggleRow
-                label="Library stats (games & hours)"
-                checked={config.showStats}
-                onChange={(v) => patchConfig({ showStats: v })}
-              />
-              <ToggleRow
-                label="Top played games"
-                checked={config.showTopGames}
-                onChange={(v) => patchConfig({ showTopGames: v })}
-              />
-              <ToggleRow
-                label="Points Shop avatar frame"
-                checked={config.showAvatarFrame}
-                onChange={(v) => patchConfig({ showAvatarFrame: v })}
-              />
-              <ToggleRow
-                label="Friend Code"
-                checked={config.showFriendCode}
-                onChange={(v) => patchConfig({ showFriendCode: v })}
-              />
-              <ToggleRow
-                label="Scannable Steam QR code"
-                checked={config.showQrCode}
-                onChange={(v) => patchConfig({ showQrCode: v })}
-              />
-            </div>
+              {/* Subtle Reset */}
+              <div className="border-t border-white/10 pt-4">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={resetToDemo}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-bold text-[#A4AEBE] transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="size-4" />
+                  Reset Demo
+                </motion.button>
+              </div>
+            </motion.div>
+          ) : null}
 
-            {/* Manual Games Override (Great for Private Steam Profiles) */}
-            <div className="border-t border-white/10 pt-4">
-              <ToggleRow
-                label="Edit top games manually"
-                hint="Useful if your Steam game library is set to Private"
-                checked={config.useManualGames}
-                onChange={(v) => patchConfig({ useManualGames: v })}
-              />
+          {tab === 'media' ? (
+            <motion.div
+              key="tab-media"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-6"
+            >
+              {/* Upload Screenshot / Clip */}
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleImageUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => imageInputRef.current?.click()}
+                  className={cn(
+                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
+                    config.backdropType === 'upload'
+                      ? 'border-[#D4A853] bg-[#D4A853]/16'
+                      : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
+                  )}
+                >
+                  <ImagePlus className="size-5 text-white" />
+                  <div>
+                    <div className="text-[15px] font-bold text-white">Upload Shot</div>
+                    <div className="text-xs font-semibold text-[#96A0B0]">JPG · PNG</div>
+                  </div>
+                </motion.button>
 
-              {config.useManualGames ? (
-                <div className="mt-3 space-y-2">
-                  {config.manualGames.map((row, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={row.name}
-                        onChange={(e) => {
-                          const next = [...config.manualGames];
-                          next[idx] = { ...next[idx], name: e.target.value };
-                          patchConfig({ manualGames: next });
-                        }}
-                        placeholder={`Game #${idx + 1}`}
-                        className="flex-1 rounded-lg border border-white/10 bg-[#151922] px-2.5 py-1.5 text-xs text-[#EDEFF2] placeholder-[#646F80] focus:border-[#D4A853]/60 focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={row.hours}
-                        onChange={(e) => {
-                          const next = [...config.manualGames];
-                          next[idx] = { ...next[idx], hours: e.target.value };
-                          patchConfig({ manualGames: next });
-                        }}
-                        placeholder="Hrs"
-                        className="w-16 rounded-lg border border-white/10 bg-[#151922] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs text-[#EDEFF2] placeholder-[#646F80] focus:border-[#D4A853]/60 focus:outline-none"
-                      />
-                    </div>
-                  ))}
+                <input
+                  ref={clipInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleClipUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => clipInputRef.current?.click()}
+                  className={cn(
+                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
+                    config.backdropType === 'clip'
+                      ? 'border-[#D4A853] bg-[#D4A853]/16'
+                      : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
+                  )}
+                >
+                  <Film className="size-5 text-[#E5BF6F]" />
+                  <div>
+                    <div className="text-[15px] font-bold text-white">Upload Clip</div>
+                    <div className="text-xs font-semibold text-[#96A0B0]">5–15s MP4</div>
+                  </div>
+                </motion.button>
+              </div>
+
+              {uploadError ? (
+                <div className="rounded-xl border border-[#D95B66]/40 bg-[#D95B66]/14 px-3.5 py-2.5 text-sm font-bold text-[#F8C2C7]">
+                  {uploadError}
                 </div>
               ) : null}
-            </div>
-          </>
-        ) : null}
 
-        {tab === 'media' ? (
-          <>
-            {/* Upload Custom Screenshot & Steam Recording Clip */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                  void handleImageUpload(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => imageInputRef.current?.click()}
-                className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition ${
-                  config.backdropType === 'upload'
-                    ? 'border-[#D4A853]/60 bg-[#D4A853]/12'
-                    : 'border-white/10 bg-[#151922] hover:border-white/20'
-                }`}
-              >
-                <ImagePlus className="h-4 w-4 text-[#EDEFF2]" />
-                <div className="text-xs font-semibold text-[#F2F4F8]">Upload screenshot</div>
-                <div className="text-[11px] text-[#7D8797]">Stays on device</div>
-              </button>
+              {/* Active Video Trimmer */}
+              <AnimatePresence initial={false}>
+                {clipObjectUrl ? (
+                  <motion.div
+                    key="clip-trimmer"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={SPRING}
+                    className="space-y-4 rounded-2xl border border-[#D4A853]/35 bg-white/[0.05] p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-bold text-white">
+                          {config.clip.fileName || 'Clip'}
+                        </div>
+                        <div className="mt-0.5 font-[family-name:var(--font-mono)] text-xs font-bold text-[#E5BF6F] tabular-nums">
+                          {formatSeconds(config.clip.trimStart)} – {formatSeconds(config.clip.trimEnd)} ({clipSpan.toFixed(1)}s)
+                        </div>
+                      </div>
 
-              <input
-                ref={clipInputRef}
-                type="file"
-                accept="video/mp4,video/webm,video/quicktime"
-                className="hidden"
-                onChange={(e) => {
-                  void handleClipUpload(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => clipInputRef.current?.click()}
-                className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition ${
-                  config.backdropType === 'clip'
-                    ? 'border-[#D4A853]/60 bg-[#D4A853]/12'
-                    : 'border-white/10 bg-[#151922] hover:border-white/20'
-                }`}
-              >
-                <Film className="h-4 w-4 text-[#D4A853]" />
-                <div className="text-xs font-semibold text-[#F2F4F8]">Steam Recording clip</div>
-                <div className="text-[11px] text-[#7D8797]">5–15s MP4 + audio</div>
-              </button>
-            </div>
+                      <div className="flex items-center gap-1.5">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              clip: { ...prev.clip, muted: !prev.clip.muted },
+                            }))
+                          }
+                          aria-label={config.clip.muted ? 'Unmute audio' : 'Mute audio'}
+                          className="rounded-xl border border-white/12 bg-white/[0.07] p-2.5 text-white hover:bg-white/14"
+                        >
+                          {config.clip.muted ? (
+                            <VolumeX className="size-4 text-[#D95B66]" />
+                          ) : (
+                            <Volume2 className="size-4 text-[#6EC498]" />
+                          )}
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          onClick={clearHighlightClip}
+                          aria-label="Remove clip"
+                          className="rounded-xl border border-white/12 bg-white/[0.07] p-2.5 text-[#A4AEBE] hover:text-[#F8C2C7]"
+                        >
+                          <Trash2 className="size-4" />
+                        </motion.button>
+                      </div>
+                    </div>
 
-            {uploadError ? (
-              <div className="rounded-lg border border-[#D95B66]/35 bg-[#D95B66]/10 px-3 py-2 text-xs text-[#F4B8BE]">
-                {uploadError}
+                    {config.backdropType !== 'clip' ? (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => patchConfig({ backdropType: 'clip' })}
+                        className="h-10 w-full rounded-xl bg-[#D4A853]/20 text-sm font-bold text-[#E5BF6F]"
+                      >
+                        Use Clip
+                      </motion.button>
+                    ) : null}
+
+                    <div className="space-y-3">
+                      <div>
+                        <div className="mb-1.5 flex justify-between text-xs font-bold text-[#B8C1CF]">
+                          <span>Start</span>
+                          <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                            {formatSeconds(config.clip.trimStart)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(1, config.clip.duration - 1)}
+                          step={0.1}
+                          value={config.clip.trimStart}
+                          onChange={(e) => updateTrimStart(parseFloat(e.target.value))}
+                          className="w-full"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex justify-between text-xs font-bold text-[#B8C1CF]">
+                          <span>End</span>
+                          <span className="font-[family-name:var(--font-mono)] tabular-nums">
+                            {formatSeconds(config.clip.trimEnd)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={Math.max(1, config.clip.duration)}
+                          step={0.1}
+                          value={config.clip.trimEnd}
+                          onChange={(e) => updateTrimEnd(parseFloat(e.target.value))}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-bold text-[#B8C1CF]">
+                        Clip Tag
+                      </label>
+                      <input
+                        type="text"
+                        value={config.clip.highlightTag}
+                        onChange={(e) =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            clip: { ...prev.clip, highlightTag: e.target.value },
+                          }))
+                        }
+                        placeholder="None"
+                        className="h-10 w-full rounded-xl border border-white/12 bg-black/30 px-3 font-[family-name:var(--font-mono)] text-sm font-bold text-white focus:border-[#D4A853] focus:outline-none"
+                      />
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {HIGHLIGHT_CHIPS.map((tag) => (
+                          <motion.button
+                            key={tag}
+                            type="button"
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() =>
+                              updateConfig((prev) => ({
+                                ...prev,
+                                clip: { ...prev.clip, highlightTag: tag },
+                              }))
+                            }
+                            className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1 font-[family-name:var(--font-mono)] text-xs font-bold text-[#C8D0DC] hover:text-white"
+                          >
+                            {tag}
+                          </motion.button>
+                        ))}
+                      </div>
+                    </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+
+              {/* Steam Points Shop Background (if equipped) */}
+              {config.profile.cosmetics.profileBackgroundUrl ? (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => patchConfig({ backdropType: 'steam' })}
+                  className={cn(
+                    'h-11 w-full rounded-xl border px-4 text-left text-sm font-bold transition-colors',
+                    config.backdropType === 'steam'
+                      ? 'border-[#D4A853] bg-[#D4A853]/16 text-white'
+                      : 'border-white/12 bg-white/[0.05] text-[#DCE2EC] hover:border-white/24'
+                  )}
+                >
+                  Steam Profile Background
+                </motion.button>
+              ) : null}
+
+              {/* Curated Game Screenshots */}
+              <div>
+                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Game Backdrops</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {CURATED_BACKDROPS.map((item) => {
+                    const selected =
+                      config.backdropType === 'curated' && config.curatedBackdropId === item.id;
+                    return (
+                      <motion.button
+                        key={item.id}
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => selectCuratedBackdrop(item.id)}
+                        className={cn(
+                          'group relative overflow-hidden rounded-xl border text-left transition-colors',
+                          selected
+                            ? 'border-[#D4A853] ring-1 ring-[#D4A853]/40'
+                            : 'border-white/12 hover:border-white/28'
+                        )}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.url}
+                          alt={item.label}
+                          className="h-24 w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                        <div className="absolute right-2.5 bottom-2 left-2.5">
+                          <div className="truncate text-sm font-bold text-white">{item.label}</div>
+                        </div>
+                        {selected ? (
+                          <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-[#D4A853] text-[#090B0E]">
+                            <Check className="size-3 stroke-[3]" />
+                          </span>
+                        ) : null}
+                      </motion.button>
+                    );
+                  })}
+                </div>
               </div>
-            ) : null}
 
-            {/* Active Video Clip Trimmer (5-15s) */}
-            {clipObjectUrl ? (
-              <div className="space-y-3 rounded-xl border border-[#D4A853]/30 bg-[#151922] p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-[#F2F4F8]">
-                      {config.clip.fileName || 'Gameplay clip'}
-                    </div>
-                    <div className="font-[family-name:var(--font-mono)] text-[11px] text-[#D4A853]">
-                      {formatSeconds(config.clip.trimStart)} – {formatSeconds(config.clip.trimEnd)} ({clipSpan.toFixed(1)}s)
-                    </div>
+              {/* Framing Controls */}
+              <div className="space-y-4 border-t border-white/10 pt-5">
+                <div>
+                  <div className="mb-2 flex justify-between text-sm font-bold text-[#DCE2EC]">
+                    <span>Darkness</span>
+                    <span className="font-[family-name:var(--font-mono)] text-[#B8C1CF] tabular-nums">
+                      {Math.round(config.scrimStrength * 100)}%
+                    </span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateConfig((prev) => ({
-                          ...prev,
-                          clip: { ...prev.clip, muted: !prev.clip.muted },
-                        }))
-                      }
-                      title={config.clip.muted ? 'Unmute clip audio' : 'Mute clip audio'}
-                      className="rounded-lg border border-white/10 bg-[#1D232E] p-1.5 text-[#DCE1E9] hover:bg-[#272F3D]"
-                    >
-                      {config.clip.muted ? (
-                        <VolumeX className="h-3.5 w-3.5 text-[#D95B66]" />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5 text-[#6EC498]" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={clearHighlightClip}
-                      title="Remove clip"
-                      className="rounded-lg border border-white/10 bg-[#1D232E] p-1.5 text-[#8E98A8] hover:text-[#F4B8BE]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <input
+                    type="range"
+                    min={0.35}
+                    max={0.88}
+                    step={0.01}
+                    value={config.scrimStrength}
+                    onChange={(e) =>
+                      patchConfig({ scrimStrength: parseFloat(e.target.value) }, false)
+                    }
+                    className="w-full"
+                  />
                 </div>
 
-                {config.backdropType !== 'clip' ? (
-                  <button
-                    type="button"
-                    onClick={() => patchConfig({ backdropType: 'clip' })}
-                    className="w-full rounded-lg border border-[#D4A853]/40 bg-[#D4A853]/12 py-1.5 text-xs font-medium text-[#D4A853]"
-                  >
-                    Use uploaded clip as backdrop
-                  </button>
-                ) : null}
-
-                <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-[#8E98A8]">
-                      <span>Start</span>
-                      <span className="font-[family-name:var(--font-mono)]">
-                        {formatSeconds(config.clip.trimStart)}
+                    <div className="mb-2 flex justify-between text-sm font-bold text-[#DCE2EC]">
+                      <span>Focus X</span>
+                      <span className="font-[family-name:var(--font-mono)] text-[#B8C1CF] tabular-nums">
+                        {Math.round(config.backdropFocalX * 100)}%
                       </span>
                     </div>
                     <input
                       type="range"
                       min={0}
-                      max={Math.max(1, config.clip.duration - 1)}
-                      step={0.1}
-                      value={config.clip.trimStart}
-                      onChange={(e) => updateTrimStart(parseFloat(e.target.value))}
+                      max={1}
+                      step={0.01}
+                      value={config.backdropFocalX}
+                      onChange={(e) =>
+                        patchConfig({ backdropFocalX: parseFloat(e.target.value) }, false)
+                      }
                       className="w-full"
                     />
                   </div>
+
                   <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-[#8E98A8]">
-                      <span>End (max 15s span)</span>
-                      <span className="font-[family-name:var(--font-mono)]">
-                        {formatSeconds(config.clip.trimEnd)}
+                    <div className="mb-2 flex justify-between text-sm font-bold text-[#DCE2EC]">
+                      <span>Focus Y</span>
+                      <span className="font-[family-name:var(--font-mono)] text-[#B8C1CF] tabular-nums">
+                        {Math.round(config.backdropFocalY * 100)}%
                       </span>
                     </div>
                     <input
                       type="range"
-                      min={1}
-                      max={Math.max(1, config.clip.duration)}
-                      step={0.1}
-                      value={config.clip.trimEnd}
-                      onChange={(e) => updateTrimEnd(parseFloat(e.target.value))}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={config.backdropFocalY}
+                      onChange={(e) =>
+                        patchConfig({ backdropFocalY: parseFloat(e.target.value) }, false)
+                      }
                       className="w-full"
                     />
                   </div>
                 </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] text-[#8E98A8]">Highlight tag</label>
-                  <input
-                    type="text"
-                    value={config.clip.highlightTag}
-                    onChange={(e) =>
-                      updateConfig((prev) => ({
-                        ...prev,
-                        clip: { ...prev.clip, highlightTag: e.target.value },
-                      }))
-                    }
-                    placeholder="Leave blank to hide"
-                    className="w-full rounded-lg border border-white/10 bg-[#0E1117] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs text-[#EDEFF2] focus:border-[#D4A853]/60 focus:outline-none"
-                  />
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {HIGHLIGHT_PRESETS.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            clip: { ...prev.clip, highlightTag: tag },
-                          }))
-                        }
-                        className="rounded border border-white/10 bg-[#1B212C] px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[#A8B2C1] hover:text-[#EDEFF2]"
-                      >
-                        {tag}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
-            ) : null}
+            </motion.div>
+          ) : null}
 
-            {/* Optional Steam Points Shop Background */}
-            {config.profile.cosmetics.profileBackgroundUrl ? (
-              <button
-                type="button"
-                onClick={() => patchConfig({ backdropType: 'steam' })}
-                className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition ${
-                  config.backdropType === 'steam'
-                    ? 'border-[#D4A853]/60 bg-[#D4A853]/12 text-[#F2F4F8]'
-                    : 'border-white/10 bg-[#151922] text-[#CDD4DF] hover:border-white/20'
-                }`}
-              >
-                Use equipped Steam Points Shop background
-              </button>
-            ) : null}
-
-            {/* Curated Real Game Screenshots (Batman & LEGO, No Subtitles) */}
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-[#9BA6B6]">Curated game screenshots</span>
-                <span className="text-[11px] text-[#6F7A8A]">Batman & LEGO</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {CURATED_BACKDROPS.map((item) => {
-                  const selected =
-                    config.backdropType === 'curated' && config.curatedBackdropId === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => selectCuratedBackdrop(item.id)}
-                      className={`group relative overflow-hidden rounded-xl border text-left transition ${
-                        selected
-                          ? 'border-[#D4A853] ring-1 ring-[#D4A853]/40'
-                          : 'border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={item.url}
-                        alt={item.label}
-                        className="h-20 w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-                      <div className="absolute right-2 bottom-1.5 left-2">
-                        <div className="truncate text-[11px] font-semibold text-[#F2F4F8]">
-                          {item.label}
-                        </div>
-                        <div className="truncate text-[10px] text-[#A0AAB8]">{item.game}</div>
-                      </div>
-                      {selected ? (
-                        <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A853] text-[#0A0C0F]">
-                          <Check className="h-2.5 w-2.5 stroke-[3]" />
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Minimal Framing Fine-Tune */}
-            <div className="space-y-3 border-t border-white/10 pt-4">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-[#9BA6B6]">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Framing & contrast
-              </div>
-
+          {tab === 'style' ? (
+            <motion.div
+              key="tab-style"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="space-y-6"
+            >
+              {/* 4 Layout Tiles */}
               <div>
-                <div className="mb-1 flex justify-between text-[11px] text-[#8E98A8]">
-                  <span>Dark scrim</span>
-                  <span className="font-[family-name:var(--font-mono)]">
-                    {Math.round(config.scrimStrength * 100)}%
-                  </span>
+                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Layout</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {LAYOUT_OPTIONS.map((opt) => {
+                    const active = config.layout === opt.id;
+                    return (
+                      <motion.button
+                        key={opt.id}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => {
+                          const patch: { layout: SteamLayoutId; aspectRatio?: AspectRatioId } = {
+                            layout: opt.id,
+                          };
+                          if (opt.id === 'poster' && config.aspectRatio === '16:9') {
+                            patch.aspectRatio = '9:16';
+                          }
+                          patchConfig(patch);
+                        }}
+                        className={cn(
+                          'flex flex-col items-start rounded-2xl border p-4 text-left transition-colors',
+                          active
+                            ? 'border-[#D4A853] bg-[#D4A853]/16'
+                            : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
+                        )}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className="text-base font-extrabold text-white">{opt.name}</span>
+                          {active ? <Check className="size-4 text-[#E5BF6F] stroke-[2.8]" /> : null}
+                        </div>
+                        <span className="mt-1 text-xs font-semibold text-[#9AA4B4]">{opt.tag}</span>
+                      </motion.button>
+                    );
+                  })}
                 </div>
-                <input
-                  type="range"
-                  min={0.35}
-                  max={0.88}
-                  step={0.01}
-                  value={config.scrimStrength}
-                  onChange={(e) => patchConfig({ scrimStrength: parseFloat(e.target.value) }, false)}
-                  className="w-full"
+              </div>
+
+              {/* Aspect Ratio */}
+              <div className="border-t border-white/10 pt-5">
+                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Aspect Ratio</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(Object.keys(ASPECT_DIMENSIONS) as AspectRatioId[]).map((ratio) => {
+                    const active = config.aspectRatio === ratio;
+                    return (
+                      <motion.button
+                        key={ratio}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => patchConfig({ aspectRatio: ratio })}
+                        className={cn(
+                          'flex items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors',
+                          active
+                            ? 'border-[#D4A853] bg-[#D4A853]/16'
+                            : 'border-white/12 bg-white/[0.05] hover:border-white/24'
+                        )}
+                      >
+                        <span className="font-[family-name:var(--font-mono)] text-[15px] font-bold text-white tabular-nums">
+                          {ratio}
+                        </span>
+                        <span className="text-xs font-bold text-[#9AA4B4]">
+                          {RATIO_LABELS[ratio]}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Accent Tone */}
+              <div className="border-t border-white/10 pt-5">
+                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Accent</div>
+                <div className="grid grid-cols-5 gap-2">
+                  {(Object.keys(ACCENT_PALETTES) as AccentToneId[]).map((toneId) => {
+                    const palette = ACCENT_PALETTES[toneId];
+                    const active = config.accentTone === toneId;
+                    return (
+                      <motion.button
+                        key={toneId}
+                        type="button"
+                        whileTap={{ scale: 0.93 }}
+                        onClick={() => patchConfig({ accentTone: toneId })}
+                        className={cn(
+                          'flex flex-col items-center gap-2 rounded-xl border py-3 transition-colors',
+                          active
+                            ? 'border-white/45 bg-white/12'
+                            : 'border-white/10 bg-white/[0.04] hover:border-white/24'
+                        )}
+                      >
+                        <span
+                          className="size-6 rounded-full border border-white/25"
+                          style={{ backgroundColor: palette.primary }}
+                        />
+                        <span className="text-xs font-bold text-[#D6DCE6]">
+                          {palette.label.split(' ')[1] || palette.label}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Switches */}
+              <div className="space-y-1 border-t border-white/10 pt-4">
+                {config.layout === 'collector' ? (
+                  <SpringSwitch
+                    label="Clear Margin"
+                    checked={config.transparentOuter}
+                    onChange={(v) => patchConfig({ transparentOuter: v })}
+                  />
+                ) : null}
+
+                <SpringSwitch
+                  label="bannrr Mark"
+                  checked={config.showWatermark}
+                  onChange={(v) => patchConfig({ showWatermark: v })}
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="mb-1 flex justify-between text-[11px] text-[#8E98A8]">
-                    <span>Focus X</span>
-                    <span className="font-[family-name:var(--font-mono)]">
-                      {Math.round(config.backdropFocalX * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={config.backdropFocalX}
-                    onChange={(e) =>
-                      patchConfig({ backdropFocalX: parseFloat(e.target.value) }, false)
-                    }
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 flex justify-between text-[11px] text-[#8E98A8]">
-                    <span>Focus Y</span>
-                    <span className="font-[family-name:var(--font-mono)]">
-                      {Math.round(config.backdropFocalY * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={config.backdropFocalY}
-                    onChange={(e) =>
-                      patchConfig({ backdropFocalY: parseFloat(e.target.value) }, false)
-                    }
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
-
-        {tab === 'layout' ? (
-          <>
-            {/* 4 Hand-Crafted Presets */}
-            <div>
-              <div className="mb-2 text-xs font-medium text-[#9BA6B6]">Card layout</div>
-              <div className="grid grid-cols-1 gap-2">
-                {LAYOUT_OPTIONS.map((opt) => {
-                  const active = config.layout === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        const patch: { layout: SteamLayoutId; aspectRatio?: AspectRatioId } = {
-                          layout: opt.id,
-                        };
-                        if (opt.id === 'poster' && config.aspectRatio === '16:9') {
-                          patch.aspectRatio = '9:16';
-                        }
-                        patchConfig(patch);
-                      }}
-                      className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition ${
-                        active
-                          ? 'border-[#D4A853]/70 bg-[#D4A853]/12'
-                          : 'border-white/10 bg-[#151922] hover:border-white/20'
-                      }`}
-                    >
-                      <div>
-                        <div className="text-sm font-semibold text-[#F2F4F8]">{opt.name}</div>
-                        <div className="mt-0.5 text-xs text-[#8E98A8]">{opt.desc}</div>
-                      </div>
-                      {active ? <Check className="h-4 w-4 shrink-0 text-[#D4A853]" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Aspect Ratio */}
-            <div className="border-t border-white/10 pt-4">
-              <div className="mb-2 text-xs font-medium text-[#9BA6B6]">Canvas format</div>
-              <div className="grid grid-cols-2 gap-2">
-                {(Object.keys(ASPECT_DIMENSIONS) as AspectRatioId[]).map((ratio) => {
-                  const info = ASPECT_DIMENSIONS[ratio];
-                  const active = config.aspectRatio === ratio;
-                  return (
-                    <button
-                      key={ratio}
-                      type="button"
-                      onClick={() => patchConfig({ aspectRatio: ratio })}
-                      className={`rounded-xl border px-3 py-2 text-left transition ${
-                        active
-                          ? 'border-[#D4A853]/70 bg-[#D4A853]/12'
-                          : 'border-white/10 bg-[#151922] hover:border-white/20'
-                      }`}
-                    >
-                      <div className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#F2F4F8]">
-                        {info.label}
-                      </div>
-                      <div className="text-[11px] text-[#8E98A8]">{info.hint}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Accent Tone (Restrained, Non-Neon) */}
-            <div className="border-t border-white/10 pt-4">
-              <div className="mb-2 text-xs font-medium text-[#9BA6B6]">Accent tone</div>
-              <div className="grid grid-cols-5 gap-2">
-                {(Object.keys(ACCENT_PALETTES) as AccentToneId[]).map((toneId) => {
-                  const palette = ACCENT_PALETTES[toneId];
-                  const active = config.accentTone === toneId;
-                  return (
-                    <button
-                      key={toneId}
-                      type="button"
-                      title={palette.label}
-                      onClick={() => patchConfig({ accentTone: toneId })}
-                      className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 transition ${
-                        active
-                          ? 'border-white/40 bg-[#1D232E]'
-                          : 'border-white/10 bg-[#151922] hover:border-white/20'
-                      }`}
-                    >
-                      <span
-                        className="h-5 w-5 rounded-full border border-white/20"
-                        style={{ backgroundColor: palette.primary }}
-                      />
-                      <span className="text-[10px] text-[#9BA6B6]">
-                        {palette.label.split(' ')[1] || palette.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Export Options & Watermark Toggle */}
-            <div className="space-y-1 border-t border-white/10 pt-4">
-              {config.layout === 'collector' ? (
-                <ToggleRow
-                  label="Transparent outer margin"
-                  hint="Exports floating Collector Card on clear PNG background"
-                  checked={config.transparentOuter}
-                  onChange={(v) => patchConfig({ transparentOuter: v })}
-                />
-              ) : null}
-
-              <ToggleRow
-                label="Show bannrr micro-mark"
-                hint="Free to toggle off anytime"
-                checked={config.showWatermark}
-                onChange={(v) => patchConfig({ showWatermark: v })}
-              />
-            </div>
-          </>
-        ) : null}
-      </div>
-
-      {/* Clean Non-Affiliation & Open-Source Footer */}
-      <div className="border-t border-white/10 bg-[#0C0F14]/85 px-4 py-2.5 text-[11px] text-[#6E7889]">
-        Open-source MIT · Zero database · Not affiliated with Valve or Steam
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </div>
     </aside>
   );

@@ -240,8 +240,8 @@ export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
     updatedAt: Date.now(),
     profile: DEMO_STEAM_PROFILE,
     displayNameOverride: '',
-    tagline: 'Story campaigns, stealth runs & co-op nights.',
-    statusTag: 'Playing Story Mode',
+    tagline: 'Gotham stealth & co-op nights',
+    statusTag: 'Story Mode',
     manualGames: [
       { name: 'Batman: Arkham City GOTY', hours: '118' },
       { name: 'LEGO Star Wars: Skywalker Saga', hours: '74' },

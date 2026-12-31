@@ -1,32 +1,24 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
-const spaceGrotesk = Space_Grotesk({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+  weight: ['500', '600', '700', '800'],
   variable: '--font-sans',
   display: 'swap',
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
+  weight: ['500', '600', '700'],
   variable: '--font-mono',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Bannrr — Open-Source Gamer Banner & Highlight Studio',
-  description:
-    'Create clean, screenshot-backed Steam profile cards and MP4 gameplay highlight banners directly in your browser. Zero login, zero database, auto-saved locally.',
+  title: 'Bannrr — Gamer Banner Studio',
+  description: 'Screenshot-backed Steam banners and MP4 gameplay clips in your browser.',
 };
 
 export default function RootLayout({
@@ -35,11 +27,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} dark`}
-    >
-      <body className="bg-[#0A0C0F] text-[#EDEFF2] antialiased selection:bg-[#D4A853]/30 selection:text-[#F5F7FA]">
+    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable} dark`}>
+      <body className="bg-[#090B0E] text-[#F3F5F8] antialiased selection:bg-[#D4A853]/30 selection:text-white">
         {children}
       </body>
     </html>

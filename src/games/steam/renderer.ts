@@ -24,8 +24,8 @@ export interface SteamRenderAssets {
   qrCanvas: HTMLCanvasElement | null;
 }
 
-const DISPLAY_FONT = '"Space Grotesk", "Inter", system-ui, sans-serif';
-const UI_FONT = '"Inter", system-ui, sans-serif';
+const DISPLAY_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
+const UI_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", ui-monospace, monospace';
 
 export function resolveActiveBackdropUrl(
@@ -409,19 +409,19 @@ function renderCinemaLayout(
   const maxTextW = hudW - hudInnerPad * 2 - avatarSize - 28 - rightReserved;
 
   // Name + Level Badge
-  const nameSize = isPortrait ? 48 : 44;
+  const nameSize = isPortrait ? 54 : 50;
   ctx.save();
-  ctx.font = `700 ${nameSize}px ${DISPLAY_FONT}`;
-  ctx.fillStyle = '#F2F4F8';
+  ctx.font = `800 ${nameSize}px ${DISPLAY_FONT}`;
+  ctx.fillStyle = '#F5F7FA';
   ctx.textBaseline = 'top';
-  const safeName = truncateCanvasText(ctx, displayName, maxTextW - (config.showLevel ? 110 : 0));
-  ctx.fillText(safeName, textStartX, contentY + 4);
+  const safeName = truncateCanvasText(ctx, displayName, maxTextW - (config.showLevel ? 124 : 0));
+  ctx.fillText(safeName, textStartX, contentY + 2);
   const nameW = ctx.measureText(safeName).width;
   ctx.restore();
 
   if (config.showLevel && config.profile.steamLevel !== null) {
-    drawPill(ctx, textStartX + nameW + 16, contentY + 10, `LVL ${config.profile.steamLevel}`, {
-      fontSize: isPortrait ? 18 : 16,
+    drawPill(ctx, textStartX + nameW + 18, contentY + 11, `LVL ${config.profile.steamLevel}`, {
+      fontSize: isPortrait ? 20 : 18,
       bg: accent.soft,
       border: accent.border,
       color: accent.primary,
@@ -432,30 +432,30 @@ function renderCinemaLayout(
   // Tagline
   if (config.tagline.trim()) {
     ctx.save();
-    ctx.font = `400 ${isPortrait ? 23 : 20}px ${UI_FONT}`;
-    ctx.fillStyle = '#A0AAB8';
+    ctx.font = `500 ${isPortrait ? 25 : 22}px ${UI_FONT}`;
+    ctx.fillStyle = '#B2BCCB';
     ctx.textBaseline = 'top';
     const safeTagline = truncateCanvasText(ctx, config.tagline.trim(), maxTextW);
-    ctx.fillText(safeTagline, textStartX, contentY + nameSize + 14);
+    ctx.fillText(safeTagline, textStartX, contentY + nameSize + 12);
     ctx.restore();
   }
 
   // Metrics strip (Games, Hours, Since, Friend Code)
-  const metricsY = contentY + avatarSize - 26;
+  const metricsY = contentY + avatarSize - 28;
   const metricParts: string[] = [];
   if (config.showStats) {
     if (config.profile.totalGames !== null) metricParts.push(`${config.profile.totalGames} games`);
-    if (config.profile.totalHours !== null) metricParts.push(`${config.profile.totalHours.toLocaleString()}h played`);
+    if (config.profile.totalHours !== null) metricParts.push(`${config.profile.totalHours.toLocaleString()}h`);
     if (config.profile.timeCreated) metricParts.push(`Since ${formatYearFromUnix(config.profile.timeCreated)}`);
   }
   if (config.showFriendCode && config.profile.friendCode) {
-    metricParts.push(`Code ${config.profile.friendCode}`);
+    metricParts.push(`ID ${config.profile.friendCode}`);
   }
 
   if (metricParts.length > 0) {
     ctx.save();
-    ctx.font = `500 ${isPortrait ? 19 : 17}px ${MONO_FONT}`;
-    ctx.fillStyle = '#C9D1DC';
+    ctx.font = `600 ${isPortrait ? 21 : 19}px ${MONO_FONT}`;
+    ctx.fillStyle = '#DDE3EC';
     ctx.textBaseline = 'top';
     const line = truncateCanvasText(ctx, metricParts.join('  /  '), maxTextW);
     ctx.fillText(line, textStartX, metricsY);
@@ -495,12 +495,12 @@ function renderCinemaLayout(
       }
 
       ctx.save();
-      ctx.font = `600 ${isPortrait ? 20 : 18}px ${UI_FONT}`;
-      ctx.fillStyle = '#ECEFF4';
+      ctx.font = `700 ${isPortrait ? 22 : 20}px ${UI_FONT}`;
+      ctx.fillStyle = '#F3F5F8';
       ctx.textBaseline = 'top';
       ctx.fillText(truncateCanvasText(ctx, game.name, cardW - 32), gx + 16, stripY + 18);
 
-      ctx.font = `500 ${isPortrait ? 18 : 16}px ${MONO_FONT}`;
+      ctx.font = `600 ${isPortrait ? 20 : 18}px ${MONO_FONT}`;
       ctx.fillStyle = accent.primary;
       ctx.textBaseline = 'bottom';
       ctx.fillText(game.hoursLabel, gx + 16, stripY + gamesHeight - 16);
@@ -620,10 +620,10 @@ function renderDossierLayout(
   const nameMaxW = iw - avatarSize - 22;
 
   ctx.save();
-  ctx.font = `700 ${isVertical ? 42 : 36}px ${DISPLAY_FONT}`;
-  ctx.fillStyle = '#F2F4F8';
+  ctx.font = `800 ${isVertical ? 46 : 40}px ${DISPLAY_FONT}`;
+  ctx.fillStyle = '#F5F7FA';
   ctx.textBaseline = 'top';
-  ctx.fillText(truncateCanvasText(ctx, displayName, nameMaxW), nameX, iy + 6);
+  ctx.fillText(truncateCanvasText(ctx, displayName, nameMaxW), nameX, iy + 4);
   ctx.restore();
 
   if (config.showLevel && config.profile.steamLevel !== null) {

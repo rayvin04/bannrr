@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Download, Film, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { ASPECT_DIMENSIONS, type AspectRatioId } from './types';
@@ -10,11 +11,14 @@ import {
   resolveActiveBackdropUrl,
   type SteamRenderAssets,
 } from './renderer';
+import { cn } from '@/lib/cn';
 
 interface SteamStageProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onOpenExport: () => void;
 }
+
+const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.35 };
 
 export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const config = useStudioStore((s) => s.config);
@@ -32,7 +36,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const hasClipActive = config.backdropType === 'clip' && Boolean(clipObjectUrl);
   const ambientBackdropUrl = resolveActiveBackdropUrl(config, uploadedBackdropUrl);
 
-  // Preload all canvas images & QR immediately (and repaint once web fonts finish loading)
   useEffect(() => {
     let cancelled = false;
 
@@ -69,7 +72,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     uploadedBackdropUrl,
   ]);
 
-  // Sync hidden video element with clip URL, mute setting, and trim range
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !hasClipActive || !clipObjectUrl) return;
@@ -84,7 +86,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
       video.currentTime = config.clip.trimStart;
       if (clipPlaying) {
         void video.play().catch(() => {
-          // Autoplay with audio blocked by browser policy -> mute and retry smoothly
           video.muted = true;
           void video.play().catch(() => undefined);
         });
@@ -98,7 +99,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     }
   }, [clipObjectUrl, hasClipActive, config.clip.muted, config.clip.trimStart, clipPlaying, videoRef]);
 
-  // Unified render loop: single draw for static screenshots, smooth RAF loop for MP4 clips
   useEffect(() => {
     const canvas = canvasRef.current;
     const assets = assetsRef.current;
@@ -148,31 +148,34 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   }
 
   return (
-    <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden bg-[#090B0E] p-4 sm:p-6 lg:min-h-0 lg:p-8">
-      {/* Subtle Darkened Real-Game-Screenshot Ambient Backdrop (No Colorful Gradients) */}
+    <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden bg-[#080A0D] p-5 sm:p-7 lg:min-h-0 lg:p-10">
+      {/* Grounded Real-Screenshot Ambient Backdrop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-22 blur-2xl scale-105 transition-all duration-500"
+        className="pointer-events-none absolute inset-0 scale-105 bg-cover bg-center opacity-25 blur-2xl"
         style={{ backgroundImage: `url(${ambientBackdropUrl})` }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(10,12,15,0.42)_0%,rgba(8,10,13,0.92)_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[#080A0D]/72"
       />
 
-      {/* Hidden source video driving live clip preview */}
       <video ref={videoRef} playsInline loop className="hidden" />
 
-      {/* Centered Live Canvas Stage */}
+      {/* Centered Live Preview with Smooth Layout Morph */}
       <div className="relative z-10 flex w-full flex-1 items-center justify-center py-2">
-        <div
-          className="relative flex items-center justify-center overflow-hidden rounded-xl shadow-[0_24px_80px_rgba(0,0,0,0.68)] ring-1 ring-white/10"
+        <motion.div
+          layout
+          transition={SPRING}
+          className="relative flex items-center justify-center overflow-hidden rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.72)] ring-1 ring-white/12"
           style={{
             aspectRatio: `${dims.width} / ${dims.height}`,
-            maxHeight: 'calc(100vh - 196px)',
+            width:
+              dims.width >= dims.height
+                ? 'min(940px, 100%)'
+                : `min(100%, calc(min(calc(100dvh - 210px), 780px) * ${dims.width / dims.height}))`,
+            maxHeight: 'calc(100dvh - 210px)',
             maxWidth: '100%',
-            width: dims.width >= dims.height ? 'min(920px, 100%)' : 'auto',
-            height: dims.height > dims.width ? 'min(calc(100vh - 196px), 760px)' : 'auto',
           }}
         >
           <canvas
@@ -181,11 +184,11 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
             height={dims.height}
             className="h-full w-full object-contain"
           />
-        </div>
+        </motion.div>
       </div>
 
-      {/* Compact Bottom Stage Bar */}
-      <div className="relative z-10 mt-4 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#10141B]/90 px-2.5 py-1.5 backdrop-blur-md">
+      {/* Floating Apple-Style Frosted Dock */}
+      <div className="bannrr-glass relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/14 bg-[#12161E]/85 p-1.5 shadow-xl backdrop-blur-xl">
         <div className="flex items-center gap-1">
           {(Object.keys(ASPECT_DIMENSIONS) as AspectRatioId[]).map((ratio) => {
             const active = config.aspectRatio === ratio;
@@ -194,13 +197,19 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
                 key={ratio}
                 type="button"
                 onClick={() => patchConfig({ aspectRatio: ratio })}
-                className={`rounded-lg px-2.5 py-1 font-[family-name:var(--font-mono)] text-xs transition ${
-                  active
-                    ? 'bg-[#232A36] font-semibold text-[#F2F4F8]'
-                    : 'text-[#8792A3] hover:text-[#EDEFF2]'
-                }`}
+                className={cn(
+                  'relative rounded-xl px-3.5 py-2 font-[family-name:var(--font-mono)] text-sm font-bold tabular-nums transition-colors',
+                  active ? 'text-white' : 'text-[#96A0B0] hover:text-white'
+                )}
               >
-                {ratio}
+                {active ? (
+                  <motion.span
+                    layoutId="stage-ratio-pill"
+                    transition={SPRING}
+                    className="absolute inset-0 rounded-xl bg-white/14"
+                  />
+                ) : null}
+                <span className="relative z-10">{ratio}</span>
               </button>
             );
           })}
@@ -208,18 +217,20 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
 
         {hasClipActive ? (
           <>
-            <div className="h-4 w-px bg-white/10" />
-            <button
+            <div className="h-5 w-px bg-white/12" />
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.95 }}
               onClick={togglePlay}
-              aria-label={clipPlaying ? 'Pause clip preview' : 'Play clip preview'}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#DCE1E9] hover:bg-white/5"
+              aria-label={clipPlaying ? 'Pause clip' : 'Play clip'}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"
             >
-              {clipPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {clipPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
               {clipPlaying ? 'Pause' : 'Play'}
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={() =>
                 updateConfig((prev) => ({
                   ...prev,
@@ -227,26 +238,31 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
                 }))
               }
               aria-label={config.clip.muted ? 'Unmute clip' : 'Mute clip'}
-              className="rounded-lg p-1.5 text-[#DCE1E9] hover:bg-white/5"
+              className="rounded-xl p-2 text-white hover:bg-white/10"
             >
               {config.clip.muted ? (
-                <VolumeX className="h-3.5 w-3.5 text-[#D95B66]" />
+                <VolumeX className="size-4 text-[#D95B66]" />
               ) : (
-                <Volume2 className="h-3.5 w-3.5 text-[#6EC498]" />
+                <Volume2 className="size-4 text-[#6EC498]" />
               )}
-            </button>
+            </motion.button>
           </>
         ) : null}
 
-        <div className="h-4 w-px bg-white/10" />
-        <button
+        <div className="h-5 w-px bg-white/12" />
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.96 }}
           onClick={onOpenExport}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-white/8 px-2.5 py-1 text-xs font-medium text-[#EDEFF2] transition hover:bg-white/14"
+          className="inline-flex items-center gap-2 rounded-xl bg-white/12 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/18"
         >
-          {hasClipActive ? <Film className="h-3.5 w-3.5 text-[#D4A853]" /> : <Download className="h-3.5 w-3.5" />}
-          {hasClipActive ? 'Export MP4 / PNG' : 'Download PNG / MP4'}
-        </button>
+          {hasClipActive ? (
+            <Film className="size-4 text-[#E5BF6F]" />
+          ) : (
+            <Download className="size-4" />
+          )}
+          {hasClipActive ? 'Export Clip' : 'Export'}
+        </motion.button>
       </div>
     </section>
   );

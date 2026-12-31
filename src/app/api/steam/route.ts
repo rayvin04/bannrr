@@ -39,8 +39,7 @@ export async function GET(req: NextRequest) {
       {
         ok: false,
         code: 'MISSING_API_KEY',
-        message:
-          'Add STEAM_API_KEY to .env.local to fetch live Steam profiles (free at steamcommunity.com/dev/apikey). Demo & manual editing work without a key.',
+        message: 'STEAM_API_KEY missing in .env.local',
       },
       { status: 503 }
     );
@@ -53,7 +52,7 @@ export async function GET(req: NextRequest) {
       {
         ok: false,
         code: 'INVALID_INPUT',
-        message: 'Enter a valid Steam profile URL, vanity name, SteamID64, or Friend Code.',
+        message: 'Invalid Steam URL, ID, or Friend Code',
       },
       { status: 400 }
     );
@@ -69,7 +68,7 @@ export async function GET(req: NextRequest) {
         {
           ok: false,
           code: 'NOT_FOUND',
-          message: `No public Steam profile matched "${parsed.value}". Try pasting your full Steam URL or Friend Code.`,
+          message: `No public profile for "${parsed.value}"`,
         },
         { status: 404 }
       );
@@ -137,7 +136,7 @@ export async function GET(req: NextRequest) {
       {
         ok: false,
         code: 'NOT_FOUND',
-        message: 'Steam profile not found or unavailable right now.',
+        message: 'Profile not found',
       },
       { status: 404 }
     );
