@@ -51,12 +51,16 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setInApp(isInAppBrowser());
-      setStatusMessage(null);
-      setPngPreviewUrl(null);
-    }
-  }, [open]);
+    if (!open) return;
+    setInApp(isInAppBrowser());
+    setStatusMessage(null);
+    setPngPreviewUrl(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !mp4Busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, mp4Busy, onClose]);
 
   const dims = ASPECT_DIMENSIONS[config.aspectRatio];
   const baseName = slugifyFilename(config.displayNameOverride || config.profile.personaName);

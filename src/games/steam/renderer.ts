@@ -242,11 +242,14 @@ function drawLevelBadge(
   ctx.strokeStyle = accent.primary;
   ctx.stroke();
 
-  ctx.font = `800 ${Math.round(24 * scale)}px ${MONO_FONT}`;
+  const levelStr = String(level);
+  const numFontSize =
+    levelStr.length >= 4 ? 15 : levelStr.length === 3 ? 19 : 24;
+  ctx.font = `800 ${Math.round(numFontSize * scale)}px ${MONO_FONT}`;
   ctx.fillStyle = '#F5F7FA';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(level), cx, cy + 1);
+  ctx.fillText(levelStr, cx, cy + 1);
 
   ctx.font = `700 ${Math.round(18 * scale)}px ${UI_FONT}`;
   ctx.fillStyle = '#A8B2C2';
@@ -576,40 +579,95 @@ function drawProfileCardBody(
       );
     } else if (config.highlightMode === 'top3' && games.length > 0) {
       const count = Math.min(3, games.length);
-      const gap = 14;
-      const tileW = (iw - gap * (count - 1)) / count;
-      const tileH = Math.min(152, availH);
+      const useStackedRows = iw < 740 && availH >= 190;
 
-      games.slice(0, count).forEach((g, idx) => {
-        const gx = ix + idx * (tileW + gap);
-        fillRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(22, 27, 36, 0.92)');
-        if (g.image) {
+      if (useStackedRows) {
+        const gap = 10;
+        const rowH = Math.min(72, Math.floor((availH - gap * (count - 1)) / count));
+        games.slice(0, count).forEach((g, idx) => {
+          const gy = y + idx * (rowH + gap);
+          fillRoundedRect(ctx, ix, gy, iw, rowH, 14, 'rgba(22, 27, 36, 0.92)');
+          if (g.image) {
+            ctx.save();
+            traceRoundedRect(ctx, ix, gy, iw, rowH, 14);
+            ctx.clip();
+            const artW = Math.round(iw * 0.42);
+            drawCoverMedia(ctx, g.image, ix + iw - artW, gy, artW, rowH, 0.5, 0.5);
+            const grad = ctx.createLinearGradient(ix + iw - artW - 20, gy, ix + iw, gy);
+            grad.addColorStop(0, 'rgba(22, 27, 36, 1)');
+            grad.addColorStop(0.5, 'rgba(22, 27, 36, 0.65)');
+            grad.addColorStop(1, 'rgba(22, 27, 36, 0.18)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(ix + iw - artW - 20, gy, artW + 20, rowH);
+            ctx.restore();
+          }
+          strokeRoundedRect(ctx, ix, gy, iw, rowH, 14, 'rgba(255,255,255,0.10)', 1);
+
           ctx.save();
-          traceRoundedRect(ctx, gx, y, tileW, tileH, 16);
-          ctx.clip();
-          ctx.globalAlpha = 0.42;
-          drawCoverMedia(ctx, g.image, gx, y, tileW, tileH, 0.5, 0.5);
-          ctx.globalAlpha = 1;
-          const grad = ctx.createLinearGradient(gx, y, gx, y + tileH);
-          grad.addColorStop(0, 'rgba(15, 19, 27, 0.35)');
-          grad.addColorStop(1, 'rgba(15, 19, 27, 0.94)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(gx, y, tileW, tileH);
+          ctx.font = `700 20px ${DISPLAY_FONT}`;
+          ctx.fillStyle = '#F5F7FA';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(truncateCanvasText(ctx, g.name, iw * 0.64), ix + 18, gy + rowH * 0.38);
+
+          ctx.font = `700 16px ${MONO_FONT}`;
+          ctx.fillStyle = accent.primary;
+          ctx.fillText(g.hoursLabel, ix + 18, gy + rowH * 0.72);
           ctx.restore();
-        }
-        strokeRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(255,255,255,0.10)', 1.25);
+        });
+      } else {
+        const gap = 14;
+        const tileW = (iw - gap * (count - 1)) / count;
+        const tileH = Math.min(152, availH);
 
-        ctx.save();
-        ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
-        ctx.fillStyle = '#F5F7FA';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 28), gx + 14, y + tileH - 36);
+        games.slice(0, count).forEach((g, idx) => {
+          const gx = ix + idx * (tileW + gap);
+          fillRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(22, 27, 36, 0.92)');
+          if (g.image) {
+            ctx.save();
+            traceRoundedRect(ctx, gx, y, tileW, tileH, 16);
+            ctx.clip();
+            ctx.globalAlpha = 0.42;
+            drawCoverMedia(ctx, g.image, gx, y, tileW, tileH, 0.5, 0.5);
+            ctx.globalAlpha = 1;
+            const grad = ctx.createLinearGradient(gx, y, gx, y + tileH);
+            grad.addColorStop(0, 'rgba(15, 19, 27, 0.35)');
+            grad.addColorStop(1, 'rgba(15, 19, 27, 0.94)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(gx, y, tileW, tileH);
+            ctx.restore();
+          }
+          strokeRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(255,255,255,0.10)', 1.25);
 
-        ctx.font = `700 ${compact ? 15 : 17}px ${MONO_FONT}`;
-        ctx.fillStyle = accent.primary;
-        ctx.fillText(g.hoursLabel, gx + 14, y + tileH - 12);
-        ctx.restore();
-      });
+          ctx.save();
+          ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
+          ctx.fillStyle = '#F5F7FA';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 28), gx + 14, y + tileH - 36);
+
+          ctx.font = `700 ${compact ? 15 : 17}px ${MONO_FONT}`;
+          ctx.fillStyle = accent.primary;
+          ctx.fillText(g.hoursLabel, gx + 14, y + tileH - 12);
+          ctx.restore();
+        });
+      }
+    } else if (games.length === 0) {
+      // Clean compact placeholder banner for Private Steam libraries (zero awkward blank void)
+      const emptyH = Math.min(92, availH);
+      fillRoundedRect(ctx, ix, y, iw, emptyH, 16, 'rgba(22, 27, 36, 0.68)');
+      strokeRoundedRect(ctx, ix, y, iw, emptyH, 16, 'rgba(255,255,255,0.08)', 1);
+      ctx.save();
+      ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
+      ctx.fillStyle = '#DDE3EC';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        config.profile.isPrivateGames ? 'Steam Library Private' : 'No Public Games',
+        ix + 22,
+        y + emptyH * 0.40
+      );
+      ctx.font = `500 ${compact ? 15 : 16}px ${UI_FONT}`;
+      ctx.fillStyle = '#8F9BAC';
+      ctx.fillText('Switch to Custom Highlight or Custom Games', ix + 22, y + emptyH * 0.72);
+      ctx.restore();
     } else if (games.length > 0) {
       // Spotlight OR Recent Grind mode
       let featured = games[0];

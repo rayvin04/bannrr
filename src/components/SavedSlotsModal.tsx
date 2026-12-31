@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookmarkPlus, FolderOpen, Trash2, Upload, X } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
@@ -24,7 +24,17 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  async function handleSave() {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  async function handleSave(e?: FormEvent) {
+    e?.preventDefault();
     const label =
       slotName.trim() || `${config.displayNameOverride || config.profile.personaName} · ${config.layout}`;
     await saveCurrentAsSlot(label);
@@ -76,7 +86,7 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
               </button>
             </div>
 
-            <div className="mt-5 flex items-center gap-2">
+            <form onSubmit={handleSave} className="mt-5 flex items-center gap-2">
               <input
                 type="text"
                 value={slotName}
@@ -85,15 +95,14 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
                 className="h-11 flex-1 rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] focus:border-[#D4A853] focus:outline-none"
               />
               <motion.button
-                type="button"
+                type="submit"
                 whileTap={{ scale: 0.96 }}
-                onClick={handleSave}
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#F3F5F8] px-4 text-sm font-extrabold text-[#090B0E] transition-colors hover:bg-white"
               >
                 <BookmarkPlus className="size-4" />
                 Save
               </motion.button>
-            </div>
+            </form>
 
             <div className="mt-4 space-y-2.5">
               {savedSlots.length === 0 ? (

@@ -181,6 +181,28 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     return () => cancelAnimationFrame(rafId);
   }, [config, dims.width, dims.height, assetsVersion, hasClipActive, needsAnimationLoop, fullscreen, videoRef]);
 
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const id = requestAnimationFrame(() => {
+      const src = canvasRef.current;
+      const dst = fullscreenCanvasRef.current;
+      if (src && dst) {
+        dst.width = src.width;
+        dst.height = src.height;
+        const fctx = dst.getContext('2d');
+        fctx?.drawImage(src, 0, 0);
+      }
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      cancelAnimationFrame(id);
+    };
+  }, [fullscreen, assetsVersion, config]);
+
   function togglePlay() {
     const video = videoRef.current;
     if (!video) return;
@@ -251,8 +273,8 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
             width:
               dims.width >= dims.height
                 ? 'min(940px, 100%)'
-                : `min(100%, calc(min(calc(100dvh - 210px), 780px) * ${dims.width / dims.height}))`,
-            maxHeight: 'calc(100dvh - 210px)',
+                : `min(100%, calc(min(calc(100dvh - 236px), 760px) * ${dims.width / dims.height}))`,
+            maxHeight: 'calc(100dvh - 236px)',
             maxWidth: '100%',
             transformStyle: 'preserve-3d',
           }}

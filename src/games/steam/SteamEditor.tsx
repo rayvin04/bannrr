@@ -291,7 +291,11 @@ export function SteamEditor() {
   }
 
   const clipSpan = Math.max(0, config.clip.trimEnd - config.clip.trimStart);
-  const pickableGames = config.profile.topGames;
+  const pickableMap = new Map(config.profile.topGames.map((g) => [g.appid, g]));
+  for (const g of config.profile.recentGames) {
+    if (!pickableMap.has(g.appid)) pickableMap.set(g.appid, g);
+  }
+  const pickableGames = Array.from(pickableMap.values());
   const isLandscape = config.aspectRatio === '16:9';
 
   return (
@@ -597,7 +601,7 @@ export function SteamEditor() {
                     className="h-11 w-full rounded-xl border border-white/12 bg-[#161B24] px-3.5 text-sm font-bold text-white focus:border-[#D4A853] focus:outline-none"
                   >
                     {pickableGames.map((g) => (
-                      <option key={g.appid} value={g.appid}>
+                      <option key={g.appid} value={g.appid} className="bg-[#161B24] text-white">
                         {g.name} ({g.playtimeHours}h)
                       </option>
                     ))}
