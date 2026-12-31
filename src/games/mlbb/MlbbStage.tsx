@@ -36,7 +36,9 @@ import {
   renderMlbbCard,
   type MlbbRenderAssets,
 } from './renderer';
+import { renderMlbbCardToPng } from '@/core/export/download';
 import { extractSceneFromPng } from '@/core/export/pngMetadata';
+import { importAnyBannrrScene } from '@/core/export/importScene';
 import { cn } from '@/lib/cn';
 
 interface MlbbStageProps {
@@ -57,7 +59,6 @@ export function MlbbStage({ videoRef, onOpenExport }: MlbbStageProps) {
   const updateConfig = useMlbbStore((s) => s.updateConfig);
   const uploadBackdrop = useMlbbStore((s) => s.uploadBackdrop);
   const uploadHighlightClip = useMlbbStore((s) => s.uploadHighlightClip);
-  const importBackupJson = useMlbbStore((s) => s.importBackupJson);
 
   const siteWallpaperIndex = useStudioStore((s) => s.siteWallpaperIndex);
   const cycleSiteWallpaper = useStudioStore((s) => s.cycleSiteWallpaper);
@@ -108,9 +109,9 @@ export function MlbbStage({ videoRef, onOpenExport }: MlbbStageProps) {
     if (type === 'image/png') {
       const embedded = await extractSceneFromPng(file);
       if (embedded) {
-        const ok = await importBackupJson(embedded);
-        if (ok) {
-          showDropNotice('MLBB card loaded');
+        const importedGame = await importAnyBannrrScene(embedded);
+        if (importedGame) {
+          showDropNotice(importedGame === 'steam' ? 'Loaded Steam card' : 'MLBB card loaded');
           return;
         }
       }
@@ -176,6 +177,7 @@ export function MlbbStage({ videoRef, onOpenExport }: MlbbStageProps) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!fullscreen && document.querySelector('[role="dialog"]')) return;
       const lower = e.key.toLowerCase();
       if (lower === 'f') {
         e.preventDefault();
@@ -323,16 +325,16 @@ export function MlbbStage({ videoRef, onOpenExport }: MlbbStageProps) {
   }
 
   async function handleCopyPng() {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     try {
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((b) => resolve(b), 'image/png')
-      );
-      if (!blob || typeof ClipboardItem === 'undefined') {
+      if (typeof ClipboardItem === 'undefined') {
         onOpenExport();
         return;
       }
+      const { blob } = await renderMlbbCardToPng(
+        config,
+        assetsRef.current,
+        isClipActive ? videoRef.current : null
+      );
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       setCopiedPng(true);
       setTimeout(() => setCopiedPng(false), 1800);

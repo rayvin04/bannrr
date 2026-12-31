@@ -6,6 +6,7 @@ import { BookmarkPlus, FolderOpen, HardDrive, Trash2, Upload, X } from 'lucide-r
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { useMlbbStore } from '@/core/state/useMlbbStore';
 import { pruneOrphanMediaBlobs } from '@/core/db/dexie';
+import { importAnyBannrrScene } from '@/core/export/importScene';
 import { MlbbIcon, SteamIcon } from './BrandIcons';
 
 interface SavedSlotsModalProps {
@@ -22,14 +23,12 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
   const saveSteamSlot = useStudioStore((s) => s.saveCurrentAsSlot);
   const loadSteamSlot = useStudioStore((s) => s.loadSlot);
   const removeSteamSlot = useStudioStore((s) => s.removeSlot);
-  const importSteamBackup = useStudioStore((s) => s.importBackupJson);
 
   const mlbbConfig = useMlbbStore((s) => s.config);
   const mlbbSlots = useMlbbStore((s) => s.savedSlots);
   const saveMlbbSlot = useMlbbStore((s) => s.saveCurrentAsSlot);
   const loadMlbbSlot = useMlbbStore((s) => s.loadSlot);
   const removeMlbbSlot = useMlbbStore((s) => s.removeSlot);
-  const importMlbbBackup = useMlbbStore((s) => s.importBackupJson);
 
   const [slotName, setSlotName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -89,8 +88,8 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
     if (!file) return;
     setImportError(null);
     const text = await file.text();
-    const ok = isMlbb ? await importMlbbBackup(text) : await importSteamBackup(text);
-    if (ok) {
+    const importedGame = await importAnyBannrrScene(text);
+    if (importedGame) {
       onClose();
     } else {
       setImportError('Invalid backup file');

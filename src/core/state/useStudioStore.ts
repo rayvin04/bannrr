@@ -318,6 +318,9 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
 
     if (shared) {
       await saveActiveSteamDraft(merged);
+      if (typeof window !== 'undefined' && window.location.hash.startsWith('#b=')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     }
     void pruneOrphanMediaBlobs();
   },

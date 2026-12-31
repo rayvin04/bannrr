@@ -200,14 +200,16 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   async function handleCopyLiveEmbed(mode: 'readme' | 'obs') {
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://bannrr.r4yv.tech';
-    const q = encodeURIComponent(steamConfig.profile.steamId);
     const accent = encodeURIComponent(
       steamConfig.accentTone === 'auto' ? 'brass' : steamConfig.accentTone
     );
+    const queryPart = steamConfig.profile.isDemo
+      ? `accent=${accent}`
+      : `q=${encodeURIComponent(steamConfig.profile.steamId)}&accent=${accent}`;
     const url =
       mode === 'obs'
-        ? `${origin}/api/card?q=${q}&accent=${accent}&bg=transparent`
-        : `${origin}/api/card?q=${q}&accent=${accent}`;
+        ? `${origin}/api/card?${queryPart}&bg=transparent`
+        : `${origin}/api/card?${queryPart}`;
     const payload =
       mode === 'obs'
         ? url

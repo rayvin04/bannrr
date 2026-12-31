@@ -24,6 +24,7 @@ import {
 } from './renderer';
 import { renderSteamCardToPng } from '@/core/export/download';
 import { extractSceneFromPng } from '@/core/export/pngMetadata';
+import { importAnyBannrrScene } from '@/core/export/importScene';
 import { cn } from '@/lib/cn';
 
 interface SteamStageProps {
@@ -44,7 +45,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const updateConfig = useStudioStore((s) => s.updateConfig);
   const uploadCustomBackdrop = useStudioStore((s) => s.uploadCustomBackdrop);
   const uploadHighlightClip = useStudioStore((s) => s.uploadHighlightClip);
-  const importBackupJson = useStudioStore((s) => s.importBackupJson);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fullscreenCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -183,14 +183,27 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     let rafId = 0;
     const startMs = performance.now();
     const tick = (now: number) => {
+      drawToAll((now - startMs) / 1000);
       if (!document.hidden) {
-        drawToAll((now - startMs) / 1000);
+        rafId = requestAnimationFrame(tick);
       }
-      rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const onVisibility = () => {
+      cancelAnimationFrame(rafId);
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(tick);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      cancelAnimationFrame(rafId);
+    };
   }, [config, dims.width, dims.height, assetsVersion, hasClipActive, needsAnimationLoop, fullscreen, videoRef]);
 
   // Quick single-key studio shortcuts: F (Fullscreen), Space (Play/Pause clip), M (Mute)
@@ -207,6 +220,7 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!fullscreen && document.querySelector('[role="dialog"]')) return;
       const k = e.key.toLowerCase();
       if (k === 'f') {
         e.preventDefault();
@@ -224,7 +238,7 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hasClipActive, updateConfig]);
+  }, [fullscreen, hasClipActive, updateConfig]);
 
   async function handleStageDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
@@ -240,9 +254,9 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     if (file.type === 'image/png') {
       const sceneJson = await extractSceneFromPng(file);
       if (sceneJson) {
-        const ok = await importBackupJson(sceneJson);
-        if (ok) {
-          showNotice('Editable PNG restored');
+        const importedGame = await importAnyBannrrScene(sceneJson);
+        if (importedGame) {
+          showNotice(importedGame === 'mlbb' ? 'Loaded MLBB card' : 'Editable PNG restored');
           return;
         }
       }

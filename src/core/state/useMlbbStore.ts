@@ -364,6 +364,9 @@ export const useMlbbStore = create<MlbbStore>((set, get) => ({
 
     if (shared) {
       await saveActiveMlbbDraft(merged);
+      if (typeof window !== 'undefined' && window.location.hash.startsWith('#m=')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     }
   },
 

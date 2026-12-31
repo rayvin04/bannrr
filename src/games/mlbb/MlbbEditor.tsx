@@ -1173,6 +1173,47 @@ export function MlbbEditor() {
                 {/* Framing + Scrim */}
                 {config.backdropType !== 'arena' ? (
                   <div className="space-y-3 border-t border-white/10 pt-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="mb-1 flex justify-between text-xs font-bold text-[#DCE2EC]">
+                          <span>Pan X</span>
+                          <span className="tabular-nums">
+                            {Math.round(config.backdropFocalX * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={config.backdropFocalX}
+                          onChange={(e) =>
+                            patchConfig({ backdropFocalX: Number(e.target.value) }, false)
+                          }
+                          className="w-full accent-[#D4A853]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex justify-between text-xs font-bold text-[#DCE2EC]">
+                          <span>Pan Y</span>
+                          <span className="tabular-nums">
+                            {Math.round(config.backdropFocalY * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={config.backdropFocalY}
+                          onChange={(e) =>
+                            patchConfig({ backdropFocalY: Number(e.target.value) }, false)
+                          }
+                          className="w-full accent-[#D4A853]"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <div className="mb-1 flex justify-between text-xs font-bold text-[#DCE2EC]">
                         <span>Scrim</span>
@@ -1350,6 +1391,26 @@ export function MlbbEditor() {
                     }
                   )}
                 </div>
+
+                {config.accentTone === 'auto' ? (
+                  <div className="flex items-center justify-between rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2">
+                    <span className="text-xs font-bold text-[#C8D0DC]">Custom Hex</span>
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <span className="font-[family-name:var(--font-mono)] text-xs font-bold text-white uppercase">
+                        {config.customAccentHex}
+                      </span>
+                      <input
+                        type="color"
+                        value={config.customAccentHex}
+                        onChange={(e) =>
+                          patchConfig({ accentTone: 'auto', customAccentHex: e.target.value })
+                        }
+                        aria-label="Custom accent hex color"
+                        className="size-7 cursor-pointer rounded-md border-0 bg-transparent p-0"
+                      />
+                    </label>
+                  </div>
+                ) : null}
               </div>
 
               {/* Atmospheric Effects */}
