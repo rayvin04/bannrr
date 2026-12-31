@@ -219,6 +219,19 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden p-5 sm:p-7 lg:min-h-0 lg:p-10">
       <video ref={videoRef} playsInline loop className="hidden" />
 
+      {/* Subtle Site Cover Switcher (Batman & LEGO Website Background Only) */}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.95 }}
+        onClick={cycleSiteWallpaper}
+        title={`Switch website cover (${siteWallpaper.label})`}
+        aria-label="Switch website background cover"
+        className="bannrr-glass absolute top-4 right-5 z-20 hidden items-center gap-2 rounded-xl border border-white/12 bg-[#10141C]/80 px-3 py-2 text-xs font-bold text-[#B8C1CF] backdrop-blur-xl transition-colors hover:border-white/24 hover:text-white md:inline-flex"
+      >
+        <ImageIcon className="size-3.5 text-[#E5BF6F]" />
+        {siteWallpaper.label}
+      </motion.button>
+
       {/* Centered Live Preview with Subtle 3D Tilt & Smooth Layout Morph */}
       <div
         className="relative z-10 flex w-full flex-1 items-center justify-center py-2"
@@ -356,19 +369,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
             {hasClipActive ? 'Export Clip' : 'Export'}
           </motion.button>
         </div>
-
-        {/* Subtle Site Cover Switcher (Batman & LEGO Website Background Only) */}
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.95 }}
-          onClick={cycleSiteWallpaper}
-          title={`Switch website cover (${siteWallpaper.label})`}
-          aria-label="Switch website background cover"
-          className="bannrr-glass hidden items-center gap-2 rounded-xl border border-white/12 bg-[#10141C]/80 px-3 py-2 text-xs font-bold text-[#B8C1CF] backdrop-blur-xl transition-colors hover:border-white/24 hover:text-white xl:absolute xl:right-0 xl:inline-flex"
-        >
-          <ImageIcon className="size-3.5 text-[#E5BF6F]" />
-          {siteWallpaper.label}
-        </motion.button>
       </div>
 
       {/* Fullscreen Lightbox */}
