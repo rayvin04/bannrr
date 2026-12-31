@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { fetchSteamProfile } from '@/games/steam/api';
+import { MlbbIcon, MlbbLogo, SteamIcon } from '@/components/BrandIcons';
 import { cn } from '@/lib/cn';
 
 interface TopBarProps {
@@ -111,7 +112,10 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
                   transition={SPRING}
                   className="absolute inset-0 rounded-lg bg-white/14"
                 />
-                <span className="relative z-10">Steam</span>
+                <span className="relative z-10 flex items-center gap-2">
+                  <SteamIcon className="size-4 text-white" />
+                  <span>Steam</span>
+                </span>
               </button>
               <motion.button
                 type="button"
@@ -119,7 +123,8 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
                 onClick={() => setShowMlbb(true)}
                 className="flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-bold text-[#9AA4B4] transition-colors hover:text-white"
               >
-                MLBB
+                <MlbbIcon className="size-[17px]" />
+                <span>MLBB</span>
                 <span className="rounded-md bg-[#D4A853]/20 px-1.5 py-0.5 text-xs font-bold text-[#E5BF6F]">
                   Soon
                 </span>
@@ -287,9 +292,9 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
                   <span className="inline-block rounded-lg bg-[#D4A853]/20 px-2.5 py-1 text-xs font-bold text-[#E5BF6F]">
                     Next Studio
                   </span>
-                  <h2 className="mt-2.5 text-2xl font-extrabold text-balance text-white">
-                    Mobile Legends
-                  </h2>
+                  <div className="mt-3">
+                    <MlbbLogo className="h-10 w-auto" />
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -318,8 +323,9 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setShowMlbb(false)}
-                className="mt-6 h-11 w-full rounded-xl bg-[#F3F5F8] text-[15px] font-extrabold text-[#090B0E] transition-colors hover:bg-white"
+                className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#F3F5F8] text-[15px] font-extrabold text-[#090B0E] transition-colors hover:bg-white"
               >
+                <SteamIcon className="size-4 text-[#090B0E]" />
                 Back to Steam
               </motion.button>
             </motion.div>

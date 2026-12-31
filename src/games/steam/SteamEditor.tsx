@@ -36,6 +36,7 @@ import {
 } from './types';
 import { preloadSteamRenderAssets } from './renderer';
 import { extractAccentHexFromImage } from '@/core/canvas/effects';
+import { SteamIcon } from '@/components/BrandIcons';
 import { cn } from '@/lib/cn';
 
 type EditorTab = 'profile' | 'highlight' | 'style';
@@ -696,7 +697,7 @@ export function SteamEditor() {
                   )}
                 >
                   <div className="flex items-center gap-3">
-                    <Sparkles className="size-5 text-[#E5BF6F]" />
+                    <SteamIcon className="size-5 text-[#E5BF6F]" />
                     <div>
                       <div className="text-[15px] font-bold text-white">Steam Backdrop</div>
                       <div className="text-xs font-semibold text-[#96A0B0]">From Profile</div>
