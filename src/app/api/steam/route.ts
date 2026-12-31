@@ -7,6 +7,32 @@ export const runtime = 'nodejs';
 const STEAM_API_BASE = 'https://api.steampowered.com';
 const STEAM_ITEMS_CDN = 'https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/';
 
+// Lightweight per-instance IP sliding-window rate limiter (protects Steam API daily quota)
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 24;
+const ipHits = new Map<string, number[]>();
+
+function isRateLimited(req: NextRequest): boolean {
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'local';
+  const now = Date.now();
+  const recent = (ipHits.get(ip) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= RATE_MAX_REQUESTS) {
+    ipHits.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  ipHits.set(ip, recent);
+  if (ipHits.size > 500) {
+    for (const [k, v] of ipHits) {
+      if (v.every((ts) => now - ts >= RATE_WINDOW_MS)) ipHits.delete(k);
+    }
+  }
+  return false;
+}
+
 function normalizeSteamAssetUrl(path?: string): string | undefined {
   if (!path) return undefined;
   if (path.startsWith('http://') || path.startsWith('https://')) {
@@ -33,6 +59,13 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 }
 
 export async function GET(req: NextRequest) {
+  if (isRateLimited(req)) {
+    return NextResponse.json(
+      { ok: false, code: 'UPSTREAM_ERROR', message: 'Too many requests · Wait a moment' },
+      { status: 429, headers: { 'Retry-After': '30' } }
+    );
+  }
+
   const apiKey = process.env.STEAM_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(
@@ -227,7 +260,7 @@ export async function GET(req: NextRequest) {
     { ok: true, data },
     {
       headers: {
-        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
       },
     }
   );

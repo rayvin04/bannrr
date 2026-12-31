@@ -1,12 +1,22 @@
 import QRCode from 'qrcode';
 
+const MAX_IMAGE_CACHE = 32;
 const imagePromiseCache = new Map<string, Promise<HTMLImageElement | null>>();
 const qrCanvasCache = new Map<string, Promise<HTMLCanvasElement | null>>();
+
+export function evictCanvasImage(src: string | null | undefined) {
+  if (src) imagePromiseCache.delete(src);
+}
 
 export function loadCanvasImage(src: string | null | undefined): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   const existing = imagePromiseCache.get(src);
-  if (existing) return existing;
+  if (existing) {
+    // Refresh LRU order
+    imagePromiseCache.delete(src);
+    imagePromiseCache.set(src, existing);
+    return existing;
+  }
 
   const promise = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
@@ -20,11 +30,19 @@ export function loadCanvasImage(src: string | null | undefined): Promise<HTMLIma
     img.src = src;
   });
 
+  if (imagePromiseCache.size >= MAX_IMAGE_CACHE) {
+    const oldestKey = imagePromiseCache.keys().next().value;
+    if (oldestKey) imagePromiseCache.delete(oldestKey);
+  }
   imagePromiseCache.set(src, promise);
   return promise;
 }
 
-export function loadQrCanvas(text: string, size = 180): Promise<HTMLCanvasElement | null> {
+/**
+ * Generates and caches a crisp dark-on-transparent QR canvas ready to draw
+ * directly onto a white QR tile with ZERO per-frame offscreen canvas allocation.
+ */
+export function loadQrCanvas(text: string, size = 240): Promise<HTMLCanvasElement | null> {
   const key = `${text}::${size}`;
   const existing = qrCanvasCache.get(key);
   if (existing) return existing;
@@ -36,7 +54,7 @@ export function loadQrCanvas(text: string, size = 180): Promise<HTMLCanvasElemen
         width: size,
         margin: 1,
         color: {
-          dark: '#EDEFF2',
+          dark: '#0B0E13',
           light: '#00000000',
         },
         errorCorrectionLevel: 'M',
@@ -48,8 +66,36 @@ export function loadQrCanvas(text: string, size = 180): Promise<HTMLCanvasElemen
     }
   })();
 
+  if (qrCanvasCache.size >= 16) {
+    const oldestKey = qrCanvasCache.keys().next().value;
+    if (oldestKey) qrCanvasCache.delete(oldestKey);
+  }
   qrCanvasCache.set(key, promise);
   return promise;
+}
+
+/**
+ * Pre-bakes a softly blurred texture once on asset load so animated effects
+ * and 60fps MP4 exports never run an expensive per-frame Gaussian blur.
+ */
+export function createBlurredBackdropCanvas(
+  img: HTMLImageElement | null
+): HTMLCanvasElement | null {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+  try {
+    const w = 192;
+    const h = 108;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.filter = 'blur(12px) saturate(1.15)';
+    drawCoverMedia(ctx, img, -12, -12, w + 24, h + 24, 0.5, 0.5);
+    return canvas;
+  } catch {
+    return null;
+  }
 }
 
 export function traceRoundedRect(
@@ -100,12 +146,9 @@ export function strokeRoundedRect(
   ctx.stroke();
 }
 
-/**
- * Draws an image or video frame covering (x, y, w, h) with focal point positioning (0..1).
- */
 export function drawCoverMedia(
   ctx: CanvasRenderingContext2D,
-  media: HTMLImageElement | HTMLVideoElement,
+  media: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
   x: number,
   y: number,
   w: number,
@@ -113,8 +156,18 @@ export function drawCoverMedia(
   focalX = 0.5,
   focalY = 0.5
 ) {
-  const mediaW = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
-  const mediaH = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
+  const mediaW =
+    media instanceof HTMLVideoElement
+      ? media.videoWidth
+      : media instanceof HTMLImageElement
+        ? media.naturalWidth
+        : media.width;
+  const mediaH =
+    media instanceof HTMLVideoElement
+      ? media.videoHeight
+      : media instanceof HTMLImageElement
+        ? media.naturalHeight
+        : media.height;
   if (!mediaW || !mediaH) return;
 
   const targetRatio = w / h;
@@ -126,11 +179,9 @@ export function drawCoverMedia(
   let sh = mediaH;
 
   if (mediaRatio > targetRatio) {
-    // Media is wider than box -> crop horizontally
     sw = mediaH * targetRatio;
     sx = (mediaW - sw) * Math.min(1, Math.max(0, focalX));
   } else {
-    // Media is taller than box -> crop vertically
     sh = mediaW / targetRatio;
     sy = (mediaH - sh) * Math.min(1, Math.max(0, focalY));
   }

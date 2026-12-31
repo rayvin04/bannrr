@@ -3,10 +3,22 @@
 import { create } from 'zustand';
 import LZString from 'lz-string';
 import {
+  ALL_STAT_META,
+  ASPECT_DIMENSIONS,
   SITE_WALLPAPERS,
   createDefaultSteamConfig,
+  type AccentToneId,
+  type AspectRatioId,
   type BackdropSourceType,
+  type CardFinishId,
+  type CardPositionId,
+  type EffectDensityId,
+  type EffectTypeId,
+  type ExportFps,
+  type HighlightModeId,
+  type StatKeyId,
   type SteamCardConfig,
+  type SteamLayoutId,
   type SteamProfileData,
 } from '@/games/steam/types';
 import {
@@ -14,10 +26,12 @@ import {
   getMediaBlob,
   listSavedSlots,
   loadActiveSteamDraft,
+  pruneOrphanMediaBlobs,
   putMediaBlob,
   saveActiveSteamDraft,
   saveNamedSlot,
 } from '@/core/db/dexie';
+import { evictCanvasImage } from '@/core/canvas/primitives';
 
 const MAX_HISTORY = 30;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,8 +97,14 @@ async function hydrateMediaUrls(
   let clipObjectUrl: string | null = null;
   let clipBlob: Blob | null = null;
 
-  if (currentBackdropUrl) URL.revokeObjectURL(currentBackdropUrl);
-  if (currentShowcaseUrl) URL.revokeObjectURL(currentShowcaseUrl);
+  if (currentBackdropUrl) {
+    evictCanvasImage(currentBackdropUrl);
+    URL.revokeObjectURL(currentBackdropUrl);
+  }
+  if (currentShowcaseUrl) {
+    evictCanvasImage(currentShowcaseUrl);
+    URL.revokeObjectURL(currentShowcaseUrl);
+  }
   if (currentClipUrl) URL.revokeObjectURL(currentClipUrl);
 
   if (config.uploadedBackdropBlobId) {
@@ -112,11 +132,69 @@ async function hydrateMediaUrls(
   return { uploadedBackdropUrl, customShowcaseImageUrl, clipObjectUrl, clipBlob };
 }
 
+const VALID_LAYOUTS = new Set<SteamLayoutId>(['cinema', 'dossier', 'poster', 'collector']);
+const VALID_POSITIONS = new Set<CardPositionId>(['left', 'center', 'right']);
+const VALID_ACCENTS = new Set<AccentToneId>(['steel', 'brass', 'crimson', 'frost', 'emerald', 'auto']);
+const VALID_FINISHES = new Set<CardFinishId>(['glass', 'matte', 'foil', 'minimal']);
+const VALID_HIGHLIGHTS = new Set<HighlightModeId>(['spotlight', 'top3', 'recent', 'custom']);
+const VALID_EFFECTS = new Set<EffectTypeId>(['none', 'rain', 'dust', 'embers', 'snow']);
+const VALID_DENSITIES = new Set<EffectDensityId>(['low', 'med', 'high']);
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
 function mergeWithDefaults(draft: Partial<SteamCardConfig>): SteamCardConfig {
   const defaults = createDefaultSteamConfig();
+  const safeStats = Array.isArray(draft.selectedStats)
+    ? draft.selectedStats
+        .filter((k): k is StatKeyId => typeof k === 'string' && k in ALL_STAT_META)
+        .slice(0, 4)
+    : [];
+
   return {
     ...defaults,
     ...draft,
+    displayNameOverride:
+      typeof draft.displayNameOverride === 'string'
+        ? draft.displayNameOverride.slice(0, 64)
+        : defaults.displayNameOverride,
+    tagline: typeof draft.tagline === 'string' ? draft.tagline.slice(0, 120) : defaults.tagline,
+    layout: VALID_LAYOUTS.has(draft.layout as SteamLayoutId)
+      ? (draft.layout as SteamLayoutId)
+      : defaults.layout,
+    cardPosition: VALID_POSITIONS.has(draft.cardPosition as CardPositionId)
+      ? (draft.cardPosition as CardPositionId)
+      : defaults.cardPosition,
+    aspectRatio:
+      typeof draft.aspectRatio === 'string' && draft.aspectRatio in ASPECT_DIMENSIONS
+        ? (draft.aspectRatio as AspectRatioId)
+        : defaults.aspectRatio,
+    accentTone: VALID_ACCENTS.has(draft.accentTone as AccentToneId)
+      ? (draft.accentTone as AccentToneId)
+      : defaults.accentTone,
+    customAccentHex:
+      typeof draft.customAccentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(draft.customAccentHex)
+        ? draft.customAccentHex
+        : defaults.customAccentHex,
+    cardFinish: VALID_FINISHES.has(draft.cardFinish as CardFinishId)
+      ? (draft.cardFinish as CardFinishId)
+      : defaults.cardFinish,
+    cardOpacity: clampNum(draft.cardOpacity, 0.68, 1, defaults.cardOpacity),
+    highlightMode: VALID_HIGHLIGHTS.has(draft.highlightMode as HighlightModeId)
+      ? (draft.highlightMode as HighlightModeId)
+      : defaults.highlightMode,
+    effect: VALID_EFFECTS.has(draft.effect as EffectTypeId)
+      ? (draft.effect as EffectTypeId)
+      : defaults.effect,
+    effectDensity: VALID_DENSITIES.has(draft.effectDensity as EffectDensityId)
+      ? (draft.effectDensity as EffectDensityId)
+      : defaults.effectDensity,
+    exportFps: (draft.exportFps === 60 ? 60 : 30) as ExportFps,
+    backdropFocalX: clampNum(draft.backdropFocalX, 0, 1, defaults.backdropFocalX),
+    backdropFocalY: clampNum(draft.backdropFocalY, 0, 1, defaults.backdropFocalY),
+    scrimStrength: clampNum(draft.scrimStrength, 0.24, 0.88, defaults.scrimStrength),
     profile:
       draft.profile?.isDemo && draft.profile.avatarUrl?.startsWith('/backdrops/')
         ? defaults.profile
@@ -125,10 +203,7 @@ function mergeWithDefaults(draft: Partial<SteamCardConfig>): SteamCardConfig {
             ...(draft.profile ?? {}),
           },
     backdropType: normalizeBackdropType(draft.backdropType),
-    selectedStats:
-      Array.isArray(draft.selectedStats) && draft.selectedStats.length > 0
-        ? draft.selectedStats
-        : defaults.selectedStats,
+    selectedStats: safeStats.length > 0 ? safeStats : defaults.selectedStats,
     customShowcase: {
       ...defaults.customShowcase,
       ...(draft.customShowcase ?? {}),
@@ -214,6 +289,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     if (shared) {
       await saveActiveSteamDraft(merged);
     }
+    void pruneOrphanMediaBlobs();
   },
 
   cycleSiteWallpaper: () => {
@@ -255,7 +331,10 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   uploadCustomBackdrop: async (file) => {
     const rec = await putMediaBlob('image', file, file.name);
     const oldUrl = get().uploadedBackdropUrl;
-    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    if (oldUrl) {
+      evictCanvasImage(oldUrl);
+      URL.revokeObjectURL(oldUrl);
+    }
     const nextUrl = URL.createObjectURL(rec.blob);
     set({ uploadedBackdropUrl: nextUrl });
     get().updateConfig((prev) => ({
@@ -265,6 +344,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       backdropFocalX: 0.5,
       backdropFocalY: 0.5,
     }));
+    setTimeout(() => void pruneOrphanMediaBlobs(), 600);
   },
 
   uploadCustomShowcaseImage: async (file) => {
@@ -415,6 +495,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     await deleteSavedSlot(slotId);
     const slots = await listSavedSlots();
     set({ savedSlots: slots });
+    void pruneOrphanMediaBlobs();
   },
 
   importBackupJson: async (raw) => {

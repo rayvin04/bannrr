@@ -2,6 +2,7 @@
 
 import { ASPECT_DIMENSIONS, type SteamCardConfig } from '@/games/steam/types';
 import { renderSteamCard, type SteamRenderAssets } from '@/games/steam/renderer';
+import { embedSceneInPng } from './pngMetadata';
 
 export function isInAppBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -30,19 +31,28 @@ export async function renderSteamCardToPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not initialize PNG export canvas');
 
-  renderSteamCard(ctx, config, assets, videoElement);
+  renderSteamCard(ctx, config, assets, videoElement, 0);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => {
         if (b) resolve(b);
-        else reject(new Error('PNG export failed (canvas may be tainted)'));
+        else reject(new Error('PNG export failed'));
       },
       'image/png',
       1
     );
   });
 
+  // Embed lightweight editable Bannrr scene metadata inside the PNG
+  const sceneJson = JSON.stringify({
+    ...config,
+    uploadedBackdropBlobId: null,
+    backdropType: 'steam',
+    customShowcase: { ...config.customShowcase, imageBlobId: null },
+    clip: { ...config.clip, blobId: null, fileName: null },
+  });
+  const blob = await embedSceneInPng(rawBlob, sceneJson);
   const dataUrl = canvas.toDataURL('image/png');
   return { blob, dataUrl };
 }
@@ -51,7 +61,6 @@ export async function deliverExportFile(
   blob: Blob,
   filename: string
 ): Promise<'shared' | 'downloaded'> {
-  // On mobile touch browsers, try native Web Share API first (works cleanly in many webviews)
   const isTouchMobile =
     typeof window !== 'undefined' &&
     ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
@@ -74,7 +83,6 @@ export async function deliverExportFile(
     }
   }
 
-  // Standard blob download
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

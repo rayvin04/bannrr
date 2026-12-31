@@ -104,3 +104,27 @@ export async function deleteMediaBlob(id: string): Promise<void> {
     // ignore
   }
 }
+
+/**
+ * Deletes any media blobs no longer referenced by active draft or saved slots.
+ */
+export async function pruneOrphanMediaBlobs(): Promise<number> {
+  try {
+    const allSlots = await db.slots.toArray();
+    const referenced = new Set<string>();
+    for (const s of allSlots) {
+      if (s.uploadedBackdropBlobId) referenced.add(s.uploadedBackdropBlobId);
+      if (s.customShowcase?.imageBlobId) referenced.add(s.customShowcase.imageBlobId);
+      if (s.clip?.blobId) referenced.add(s.clip.blobId);
+    }
+
+    const allMediaKeys = await db.media.toCollection().primaryKeys();
+    const orphans = allMediaKeys.filter((id) => !referenced.has(id));
+    if (orphans.length > 0) {
+      await db.media.bulkDelete(orphans);
+    }
+    return orphans.length;
+  } catch {
+    return 0;
+  }
+}

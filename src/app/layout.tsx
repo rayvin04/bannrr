@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
@@ -17,8 +17,26 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://bannrr.r4yv.tech'),
   title: 'Bannrr — Gamer Banner Studio',
-  description: 'Screenshot-backed Steam banners and MP4 gameplay clips in your browser.',
+  description: 'Open-source Steam profile cards and MP4 gameplay highlight banners in your browser.',
+  manifest: '/manifest.webmanifest',
+  openGraph: {
+    title: 'Bannrr — Gamer Banner Studio',
+    description: 'Zero-login Steam profile cards and 60 FPS MP4 highlight banners in your browser.',
+    url: 'https://bannrr.r4yv.tech',
+    siteName: 'Bannrr',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Bannrr — Gamer Banner Studio',
+    description: 'Zero-login Steam profile cards and 60 FPS MP4 highlight banners in your browser.',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#090B0E',
 };
 
 export default function RootLayout({

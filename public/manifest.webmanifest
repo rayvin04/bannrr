@@ -1,0 +1,16 @@
+{
+  "name": "Bannrr",
+  "short_name": "Bannrr",
+  "description": "Open-source, browser-native gamer banner and MP4 highlight studio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090B0E",
+  "theme_color": "#090B0E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

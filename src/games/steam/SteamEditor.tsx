@@ -609,24 +609,9 @@ export function SteamEditor() {
                 </div>
               ) : null}
 
-              {/* Custom Showcase Fields */}
+              {/* Custom Showcase Fields (Clean 2-Line Only) */}
               {config.highlightMode === 'custom' ? (
                 <div className="space-y-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-bold text-[#B8C1CF]">Label</label>
-                    <input
-                      type="text"
-                      value={config.customShowcase.label}
-                      onChange={(e) =>
-                        updateConfig((prev) => ({
-                          ...prev,
-                          customShowcase: { ...prev.customShowcase, label: e.target.value },
-                        }))
-                      }
-                      placeholder="NOW PLAYING"
-                      className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3 font-[family-name:var(--font-mono)] text-sm font-bold text-white focus:border-[#D4A853] focus:outline-none"
-                    />
-                  </div>
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-[#B8C1CF]">Title</label>
                     <input
@@ -655,7 +640,7 @@ export function SteamEditor() {
                           customShowcase: { ...prev.customShowcase, subtitle: e.target.value },
                         }))
                       }
-                      placeholder="100% Clear"
+                      placeholder="118h played"
                       className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3 text-sm font-semibold text-white focus:border-[#D4A853] focus:outline-none"
                     />
                   </div>

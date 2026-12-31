@@ -291,9 +291,9 @@ export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
     highlightMode: 'spotlight',
     spotlightAppId: null,
     customShowcase: {
-      label: 'NOW PLAYING',
+      label: '',
       title: 'Batman: Arkham City',
-      subtitle: '100% Riddler Run',
+      subtitle: '118h played',
       imageBlobId: null,
     },
     selectedStats: ['games', 'hours', 'level', 'joined'],

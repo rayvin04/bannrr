@@ -7,6 +7,7 @@ import {
 } from './types';
 import { toCanvasSafeImageUrl } from './api';
 import {
+  createBlurredBackdropCanvas,
   drawCoverMedia,
   fillRoundedRect,
   formatYearFromUnix,
@@ -21,6 +22,7 @@ import { drawAmbientEffect, drawFoilSweepBorder } from '@/core/canvas/effects';
 export interface SteamRenderAssets {
   backdropImage: HTMLImageElement | null;
   avatarImage: HTMLImageElement | null;
+  blurredAvatarCanvas: HTMLCanvasElement | null;
   avatarFrameImage: HTMLImageElement | null;
   spotlightImage: HTMLImageElement | null;
   customShowcaseImage: HTMLImageElement | null;
@@ -28,9 +30,7 @@ export interface SteamRenderAssets {
   qrCanvas: HTMLCanvasElement | null;
 }
 
-const DISPLAY_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
-const UI_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
-const MONO_FONT = '"JetBrains Mono", ui-monospace, monospace';
+const FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
 
 export function resolveCardBackdropUrl(
   config: SteamCardConfig,
@@ -64,7 +64,6 @@ export async function preloadSteamRenderAssets(
       ? toCanvasSafeImageUrl(config.profile.cosmetics.avatarFrameUrl)
       : null;
 
-  // Gather unique games needed for spotlight, top3, and recent modes
   const uniqueGames = new Map<number, string>();
   for (const g of config.profile.topGames.slice(0, 6)) {
     uniqueGames.set(g.appid, g.headerUrl);
@@ -106,10 +105,12 @@ export async function preloadSteamRenderAssets(
 
   const spotlightId = config.spotlightAppId ?? config.profile.topGames[0]?.appid ?? null;
   const spotlightImage = spotlightId ? (gameHeaders.get(spotlightId) ?? null) : null;
+  const blurredAvatarCanvas = backdropImage ? null : createBlurredBackdropCanvas(avatarImage);
 
   return {
     backdropImage,
     avatarImage,
+    blurredAvatarCanvas,
     avatarFrameImage,
     spotlightImage,
     customShowcaseImage,
@@ -154,8 +155,8 @@ function getHighlightGames(config: SteamCardConfig, assets: SteamRenderAssets): 
         const hrs = parseFloat(g.hours) || 0;
         return {
           name: g.name.trim(),
-          hoursLabel: hrs > 0 ? `${hrs}h` : 'Featured',
-          subtitle: hrs > 0 ? `${hrs}h played` : 'Featured',
+          hoursLabel: hrs > 0 ? `${hrs}h` : '',
+          subtitle: hrs > 0 ? `${hrs}h played` : '',
           image: null,
         };
       });
@@ -165,9 +166,9 @@ function getHighlightGames(config: SteamCardConfig, assets: SteamRenderAssets): 
     return config.profile.recentGames.slice(0, 3).map((g) => ({
       appid: g.appid,
       name: g.name,
-      hoursLabel: g.playtime2WeeksHours ? `${g.playtime2WeeksHours}h / 2w` : `${g.playtimeHours}h`,
+      hoursLabel: g.playtime2WeeksHours ? `${g.playtime2WeeksHours}h recent` : `${g.playtimeHours}h`,
       subtitle: g.playtime2WeeksHours
-        ? `${g.playtime2WeeksHours}h past 2 weeks · ${g.playtimeHours}h total`
+        ? `${g.playtime2WeeksHours}h recent · ${g.playtimeHours}h total`
         : `${g.playtimeHours}h played`,
       image: assets.gameHeaders.get(g.appid) ?? null,
     }));
@@ -243,15 +244,14 @@ function drawLevelBadge(
   ctx.stroke();
 
   const levelStr = String(level);
-  const numFontSize =
-    levelStr.length >= 4 ? 15 : levelStr.length === 3 ? 19 : 24;
-  ctx.font = `800 ${Math.round(numFontSize * scale)}px ${MONO_FONT}`;
+  const numFontSize = levelStr.length >= 4 ? 16 : levelStr.length === 3 ? 20 : 25;
+  ctx.font = `800 ${Math.round(numFontSize * scale)}px ${FONT}`;
   ctx.fillStyle = '#F5F7FA';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(levelStr, cx, cy + 1);
 
-  ctx.font = `700 ${Math.round(18 * scale)}px ${UI_FONT}`;
+  ctx.font = `700 ${Math.round(18 * scale)}px ${FONT}`;
   ctx.fillStyle = '#A8B2C2';
   ctx.textAlign = 'right';
   ctx.fillText('Level', cx - circleR - 14 * scale, cy);
@@ -269,20 +269,7 @@ function drawHighContrastQr(
   fillRoundedRect(ctx, x, y, boxSize, boxSize, 14, '#F5F7FA');
   const pad = Math.round(boxSize * 0.08);
   const inner = boxSize - pad * 2;
-
-  const temp = document.createElement('canvas');
-  temp.width = qrCanvas.width;
-  temp.height = qrCanvas.height;
-  const tctx = temp.getContext('2d');
-  if (tctx) {
-    tctx.drawImage(qrCanvas, 0, 0);
-    tctx.globalCompositeOperation = 'source-in';
-    tctx.fillStyle = '#0B0E13';
-    tctx.fillRect(0, 0, temp.width, temp.height);
-    ctx.drawImage(temp, x + pad, y + pad, inner, inner);
-  } else {
-    ctx.drawImage(qrCanvas, x + pad, y + pad, inner, inner);
-  }
+  ctx.drawImage(qrCanvas, x + pad, y + pad, inner, inner);
   ctx.restore();
 }
 
@@ -294,7 +281,7 @@ function drawMicroWatermark(
   fontSize = 16
 ) {
   ctx.save();
-  ctx.font = `800 ${fontSize}px ${DISPLAY_FONT}`;
+  ctx.font = `800 ${fontSize}px ${FONT}`;
   ctx.fillStyle = 'rgba(243, 245, 248, 0.36)';
   ctx.textAlign = align;
   ctx.textBaseline = 'bottom';
@@ -305,7 +292,7 @@ function drawMicroWatermark(
 function drawAmbientCanvasBackdrop(
   ctx: CanvasRenderingContext2D,
   media: HTMLImageElement | HTMLVideoElement | null,
-  fallbackAvatar: HTMLImageElement | null,
+  blurredFallback: HTMLCanvasElement | null,
   x: number,
   y: number,
   w: number,
@@ -321,14 +308,9 @@ function drawAmbientCanvasBackdrop(
 
   if (media) {
     drawCoverMedia(ctx, media, x, y, w, h, focalX, focalY);
-  } else if (fallbackAvatar) {
-    // Rich blurred avatar ambiance when a Steam account has no Points Shop background
-    ctx.save();
-    ctx.filter = 'blur(42px) saturate(1.15)';
-    drawCoverMedia(ctx, fallbackAvatar, x - 40, y - 40, w + 80, h + 80, 0.5, 0.5);
-    ctx.restore();
+  } else if (blurredFallback) {
+    drawCoverMedia(ctx, blurredFallback, x, y, w, h, 0.5, 0.5);
   } else {
-    // Subtle dark architectural radial lighting tinted with accent
     const ar = parseInt(accentHex.slice(1, 3), 16) || 200;
     const ag = parseInt(accentHex.slice(3, 5), 16) || 211;
     const ab = parseInt(accentHex.slice(5, 7), 16) || 227;
@@ -364,53 +346,109 @@ function drawAmbientCanvasBackdrop(
   ctx.restore();
 }
 
+/**
+ * Tight, bold 2-line highlight banner (Title + Subtitle/Playtime only — ZERO eyebrows or thin fonts).
+ */
 function drawFeaturedBanner(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  label: string,
   title: string,
   subtitle: string,
   image: HTMLImageElement | null,
   accent: { primary: string },
   compact: boolean
 ) {
-  fillRoundedRect(ctx, x, y, w, h, 18, 'rgba(24, 30, 40, 0.92)');
+  fillRoundedRect(ctx, x, y, w, h, 18, 'rgba(24, 30, 40, 0.94)');
   if (image) {
     ctx.save();
     traceRoundedRect(ctx, x, y, w, h, 18);
     ctx.clip();
-    const artW = Math.round(w * 0.5);
+    const artW = Math.round(w * 0.54);
     drawCoverMedia(ctx, image, x + w - artW, y, artW, h, 0.5, 0.5);
     const blend = ctx.createLinearGradient(x + w - artW - 24, y, x + w, y);
     blend.addColorStop(0, 'rgba(24, 30, 40, 1)');
-    blend.addColorStop(0.42, 'rgba(24, 30, 40, 0.62)');
+    blend.addColorStop(0.45, 'rgba(24, 30, 40, 0.62)');
     blend.addColorStop(1, 'rgba(24, 30, 40, 0.14)');
     ctx.fillStyle = blend;
     ctx.fillRect(x + w - artW - 24, y, artW + 24, h);
     ctx.restore();
   }
-  strokeRoundedRect(ctx, x, y, w, h, 18, 'rgba(255, 255, 255, 0.10)', 1.25);
+  strokeRoundedRect(ctx, x, y, w, h, 18, 'rgba(255, 255, 255, 0.11)', 1.25);
+
+  const maxW = image ? w * 0.58 : w - 48;
+  const titleSize = compact ? 26 : 32;
+  const subSize = compact ? 18 : 21;
+  const hasSub = subtitle.trim().length > 0;
 
   ctx.save();
-  ctx.font = `700 ${compact ? 14 : 15}px ${MONO_FONT}`;
-  ctx.fillStyle = accent.primary;
-  ctx.textBaseline = 'top';
-  ctx.fillText(truncateCanvasText(ctx, label.toUpperCase(), w * 0.58), x + 22, y + 18);
+  ctx.textBaseline = 'middle';
+  if (hasSub) {
+    const gap = compact ? 16 : 19;
+    ctx.font = `800 ${titleSize}px ${FONT}`;
+    ctx.fillStyle = '#F7F9FC';
+    ctx.fillText(truncateCanvasText(ctx, title, maxW), x + 24, y + h / 2 - gap);
 
-  ctx.font = `800 ${compact ? 24 : 30}px ${DISPLAY_FONT}`;
-  ctx.fillStyle = '#F7F9FC';
-  ctx.fillText(truncateCanvasText(ctx, title, w * 0.62), x + 22, y + 42);
-
-  if (subtitle) {
-    ctx.font = `600 ${compact ? 17 : 20}px ${MONO_FONT}`;
-    ctx.fillStyle = '#B8C2D1';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(truncateCanvasText(ctx, subtitle, w * 0.62), x + 22, y + h - 18);
+    ctx.font = `700 ${subSize}px ${FONT}`;
+    ctx.fillStyle = accent.primary;
+    ctx.fillText(truncateCanvasText(ctx, subtitle, maxW), x + 24, y + h / 2 + gap + 2);
+  } else {
+    ctx.font = `800 ${titleSize}px ${FONT}`;
+    ctx.fillStyle = '#F7F9FC';
+    ctx.fillText(truncateCanvasText(ctx, title, maxW), x + 24, y + h / 2);
   }
   ctx.restore();
+}
+
+/**
+ * Estimates natural vertical height of the profile card so cards NEVER stretch
+ * with awkward dead empty gaps when Highlight or Stats are shorter.
+ */
+function computeProfileCardHeight(
+  maxCardH: number,
+  cardW: number,
+  config: SteamCardConfig,
+  assets: SteamRenderAssets,
+  games: DisplayGameRow[]
+): number {
+  const compact = cardW < 760 || maxCardH < 600;
+  const pad = Math.round(Math.min(cardW, maxCardH) * 0.056);
+  const avatarSize = Math.round(Math.min(148, Math.max(106, maxCardH * 0.21)));
+
+  let needed = pad * 2 + avatarSize + Math.round(pad * 0.65) + Math.round(pad * 0.55);
+
+  if (config.showStats && config.selectedStats.length > 0) {
+    const valSize = compact ? 32 : 40;
+    const lblSize = compact ? 16 : 18;
+    needed += valSize + lblSize + Math.round(pad * 0.72);
+  }
+
+  const hasHighlight =
+    config.showTopGames && (config.highlightMode === 'custom' || games.length > 0);
+  if (hasHighlight) {
+    if (config.highlightMode === 'custom') {
+      needed += compact ? 102 : 114;
+    } else if (config.highlightMode === 'top3') {
+      const useStacked = cardW - pad * 2 < 740;
+      needed += useStacked ? Math.min(3, games.length) * 74 + 20 : 138;
+    } else {
+      const hasSecondary = games.length >= 2;
+      needed += (compact ? 102 : 114) + (hasSecondary ? 86 : 0);
+    }
+    needed += Math.round(pad * 0.6);
+  }
+
+  const hasFooter =
+    (config.showFriendCode && Boolean(config.profile.friendCode)) ||
+    (config.showQrCode && Boolean(assets.qrCanvas));
+  if (hasFooter) {
+    const qrSize = config.showQrCode && assets.qrCanvas ? (compact ? 104 : 122) : 0;
+    needed += Math.max(qrSize, 84);
+  }
+
+  return Math.min(maxCardH, Math.max(Math.round(maxCardH * 0.68), needed));
 }
 
 function drawProfileCardBody(
@@ -428,14 +466,11 @@ function drawProfileCardBody(
   baseAlphaOverride?: number
 ) {
   const compact = cardW < 760 || cardH < 600;
-  const pad = Math.round(Math.min(cardW, cardH) * 0.062);
+  const pad = Math.round(Math.min(cardW, cardH) * 0.056);
 
   const effectiveAlpha =
-    config.cardFinish === 'matte'
-      ? 0.98
-      : (baseAlphaOverride ?? config.cardOpacity);
+    config.cardFinish === 'matte' ? 0.98 : (baseAlphaOverride ?? config.cardOpacity);
 
-  // Elevated card shell
   ctx.save();
   if (config.cardFinish !== 'minimal') {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
@@ -472,8 +507,8 @@ function drawProfileCardBody(
   const iw = cardW - pad * 2;
   let y = cardY + pad;
 
-  // 1. HERO IDENTITY ROW
-  const avatarSize = Math.round(Math.min(156, Math.max(108, cardH * 0.21)));
+  // 1. HERO IDENTITY ROW (Bold Plus Jakarta Sans throughout)
+  const avatarSize = Math.round(Math.min(148, Math.max(106, cardH * 0.22)));
   drawAvatarBlock(
     ctx,
     ix,
@@ -484,20 +519,20 @@ function drawProfileCardBody(
     accent.primary
   );
 
-  const textX = ix + avatarSize + Math.round(pad * 0.72);
-  const levelReserve = config.showLevel && config.profile.steamLevel !== null ? 170 : 0;
-  const maxNameW = iw - avatarSize - Math.round(pad * 0.72) - levelReserve;
+  const textX = ix + avatarSize + Math.round(pad * 0.7);
+  const levelReserve = config.showLevel && config.profile.steamLevel !== null ? 168 : 0;
+  const maxNameW = iw - avatarSize - Math.round(pad * 0.7) - levelReserve;
 
-  const nameFontSize = Math.round(Math.min(62, Math.max(38, avatarSize * 0.42)));
+  const nameFontSize = Math.round(Math.min(60, Math.max(38, avatarSize * 0.42)));
   ctx.save();
-  ctx.font = `800 ${nameFontSize}px ${DISPLAY_FONT}`;
+  ctx.font = `800 ${nameFontSize}px ${FONT}`;
   ctx.fillStyle = '#F7F9FC';
   ctx.textBaseline = 'top';
   ctx.fillText(truncateCanvasText(ctx, displayName, maxNameW), textX, y + 6);
 
   if (config.tagline.trim()) {
-    ctx.font = `500 ${Math.round(nameFontSize * 0.4)}px ${UI_FONT}`;
-    ctx.fillStyle = '#A8B3C4';
+    ctx.font = `600 ${Math.round(nameFontSize * 0.4)}px ${FONT}`;
+    ctx.fillStyle = '#AEB8C8';
     ctx.fillText(
       truncateCanvasText(ctx, config.tagline.trim(), maxNameW + levelReserve * 0.35),
       textX,
@@ -506,72 +541,71 @@ function drawProfileCardBody(
   }
 
   if (config.profile.timeCreated) {
-    ctx.font = `600 ${Math.round(nameFontSize * 0.32)}px ${MONO_FONT}`;
-    ctx.fillStyle = '#7E8A9C';
+    ctx.font = `700 ${Math.round(nameFontSize * 0.33)}px ${FONT}`;
+    ctx.fillStyle = '#8591A3';
     ctx.fillText(
       `Since ${formatYearFromUnix(config.profile.timeCreated)}`,
       textX,
-      y + avatarSize - Math.round(nameFontSize * 0.36)
+      y + avatarSize - Math.round(nameFontSize * 0.38)
     );
   }
   ctx.restore();
 
   if (config.showLevel && config.profile.steamLevel !== null) {
-    drawLevelBadge(ctx, ix + iw, y + 6, config.profile.steamLevel, accent, compact ? 0.88 : 1.05);
+    drawLevelBadge(ctx, ix + iw, y + 6, config.profile.steamLevel, accent, compact ? 0.9 : 1.05);
   }
 
-  y += avatarSize + Math.round(pad * 0.76);
+  y += avatarSize + Math.round(pad * 0.65);
 
-  // Subtle horizontal divider
   ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
   ctx.fillRect(ix, y, iw, 1.5);
-  y += Math.round(pad * 0.62);
+  y += Math.round(pad * 0.55);
 
-  // 2. REORDERABLE STATS ROW (up to 4)
+  // 2. REORDERABLE STATS ROW (Bold Plus Jakarta Sans — no thin monospace!)
   if (config.showStats && config.selectedStats.length > 0) {
     const activeStats = config.selectedStats.slice(0, 4);
     const colW = iw / activeStats.length;
-    const valSize = compact ? 30 : 38;
+    const valSize = compact ? 32 : 40;
     const lblSize = compact ? 16 : 18;
 
     activeStats.forEach((statKey, idx) => {
       const sx = ix + idx * colW;
       ctx.save();
-      ctx.font = `800 ${valSize}px ${MONO_FONT}`;
+      ctx.font = `800 ${valSize}px ${FONT}`;
       ctx.fillStyle = '#F5F7FA';
       ctx.textBaseline = 'top';
       ctx.fillText(getStatDisplayValue(statKey, config), sx, y);
 
-      ctx.font = `600 ${lblSize}px ${UI_FONT}`;
-      ctx.fillStyle = '#8F9BAC';
+      ctx.font = `600 ${lblSize}px ${FONT}`;
+      ctx.fillStyle = '#929EB0';
       ctx.fillText(ALL_STAT_META[statKey].label, sx, y + valSize + 6);
       ctx.restore();
     });
 
-    y += valSize + lblSize + Math.round(pad * 0.85);
+    y += valSize + lblSize + Math.round(pad * 0.72);
   }
 
   // Reserve bottom footer height for Friend Code + QR
   const hasFooter =
     (config.showFriendCode && Boolean(config.profile.friendCode)) ||
     (config.showQrCode && Boolean(assets.qrCanvas));
-  const qrSize = config.showQrCode && assets.qrCanvas ? (compact ? 104 : 126) : 0;
-  const footerH = hasFooter ? Math.max(qrSize, 88) : 0;
+  const qrSize = config.showQrCode && assets.qrCanvas ? (compact ? 104 : 122) : 0;
+  const footerH = hasFooter ? Math.max(qrSize, 84) : 0;
   const footerY = cardY + cardH - pad - footerH;
 
-  // 3. HIGHLIGHT SECTION (Spotlight / Top 3 / Recent / Custom)
-  const availH = footerY - y - (hasFooter ? Math.round(pad * 0.62) : 0);
-  if (config.showTopGames && availH >= 88) {
+  // 3. HIGHLIGHT SECTION (Tight 2-line banners, zero eyebrows, zero wasted gap)
+  const availH = footerY - y - (hasFooter ? Math.round(pad * 0.55) : 0);
+  if (config.showTopGames && availH >= 84) {
     if (config.highlightMode === 'custom') {
-      const bannerH = Math.min(156, availH);
+      const bannerH = Math.min(116, availH);
+      const bannerY = y + Math.max(0, Math.round((availH - bannerH) / 2));
       drawFeaturedBanner(
         ctx,
         ix,
-        y,
+        bannerY,
         iw,
         bannerH,
-        config.customShowcase.label.trim() || 'HIGHLIGHT',
-        config.customShowcase.title.trim() || 'Custom Showcase',
+        config.customShowcase.title.trim() || 'Favorite Game',
         config.customShowcase.subtitle.trim(),
         assets.customShowcaseImage,
         accent,
@@ -579,19 +613,22 @@ function drawProfileCardBody(
       );
     } else if (config.highlightMode === 'top3' && games.length > 0) {
       const count = Math.min(3, games.length);
-      const useStackedRows = iw < 740 && availH >= 190;
+      const useStackedRows = iw < 740 && availH >= 180;
 
       if (useStackedRows) {
         const gap = 10;
         const rowH = Math.min(72, Math.floor((availH - gap * (count - 1)) / count));
+        const totalBlockH = count * rowH + (count - 1) * gap;
+        const startY = y + Math.max(0, Math.round((availH - totalBlockH) / 2));
+
         games.slice(0, count).forEach((g, idx) => {
-          const gy = y + idx * (rowH + gap);
-          fillRoundedRect(ctx, ix, gy, iw, rowH, 14, 'rgba(22, 27, 36, 0.92)');
+          const gy = startY + idx * (rowH + gap);
+          fillRoundedRect(ctx, ix, gy, iw, rowH, 14, 'rgba(22, 27, 36, 0.94)');
           if (g.image) {
             ctx.save();
             traceRoundedRect(ctx, ix, gy, iw, rowH, 14);
             ctx.clip();
-            const artW = Math.round(iw * 0.42);
+            const artW = Math.round(iw * 0.44);
             drawCoverMedia(ctx, g.image, ix + iw - artW, gy, artW, rowH, 0.5, 0.5);
             const grad = ctx.createLinearGradient(ix + iw - artW - 20, gy, ix + iw, gy);
             grad.addColorStop(0, 'rgba(22, 27, 36, 1)');
@@ -604,72 +641,58 @@ function drawProfileCardBody(
           strokeRoundedRect(ctx, ix, gy, iw, rowH, 14, 'rgba(255,255,255,0.10)', 1);
 
           ctx.save();
-          ctx.font = `700 20px ${DISPLAY_FONT}`;
+          ctx.font = `800 20px ${FONT}`;
           ctx.fillStyle = '#F5F7FA';
           ctx.textBaseline = 'middle';
-          ctx.fillText(truncateCanvasText(ctx, g.name, iw * 0.64), ix + 18, gy + rowH * 0.38);
+          ctx.fillText(truncateCanvasText(ctx, g.name, iw * 0.62), ix + 18, gy + rowH * 0.36);
 
-          ctx.font = `700 16px ${MONO_FONT}`;
-          ctx.fillStyle = accent.primary;
-          ctx.fillText(g.hoursLabel, ix + 18, gy + rowH * 0.72);
+          if (g.hoursLabel) {
+            ctx.font = `700 16px ${FONT}`;
+            ctx.fillStyle = accent.primary;
+            ctx.fillText(g.hoursLabel, ix + 18, gy + rowH * 0.72);
+          }
           ctx.restore();
         });
       } else {
         const gap = 14;
         const tileW = (iw - gap * (count - 1)) / count;
-        const tileH = Math.min(152, availH);
+        const tileH = Math.min(138, availH);
+        const startY = y + Math.max(0, Math.round((availH - tileH) / 2));
 
         games.slice(0, count).forEach((g, idx) => {
           const gx = ix + idx * (tileW + gap);
-          fillRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(22, 27, 36, 0.92)');
+          fillRoundedRect(ctx, gx, startY, tileW, tileH, 16, 'rgba(22, 27, 36, 0.94)');
           if (g.image) {
             ctx.save();
-            traceRoundedRect(ctx, gx, y, tileW, tileH, 16);
+            traceRoundedRect(ctx, gx, startY, tileW, tileH, 16);
             ctx.clip();
-            ctx.globalAlpha = 0.42;
-            drawCoverMedia(ctx, g.image, gx, y, tileW, tileH, 0.5, 0.5);
+            ctx.globalAlpha = 0.44;
+            drawCoverMedia(ctx, g.image, gx, startY, tileW, tileH, 0.5, 0.5);
             ctx.globalAlpha = 1;
-            const grad = ctx.createLinearGradient(gx, y, gx, y + tileH);
-            grad.addColorStop(0, 'rgba(15, 19, 27, 0.35)');
-            grad.addColorStop(1, 'rgba(15, 19, 27, 0.94)');
+            const grad = ctx.createLinearGradient(gx, startY, gx, startY + tileH);
+            grad.addColorStop(0, 'rgba(15, 19, 27, 0.32)');
+            grad.addColorStop(1, 'rgba(15, 19, 27, 0.95)');
             ctx.fillStyle = grad;
-            ctx.fillRect(gx, y, tileW, tileH);
+            ctx.fillRect(gx, startY, tileW, tileH);
             ctx.restore();
           }
-          strokeRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(255,255,255,0.10)', 1.25);
+          strokeRoundedRect(ctx, gx, startY, tileW, tileH, 16, 'rgba(255,255,255,0.10)', 1.25);
 
           ctx.save();
-          ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
+          ctx.font = `800 ${compact ? 19 : 21}px ${FONT}`;
           ctx.fillStyle = '#F5F7FA';
           ctx.textBaseline = 'bottom';
-          ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 28), gx + 14, y + tileH - 36);
+          ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 28), gx + 16, startY + tileH - 38);
 
-          ctx.font = `700 ${compact ? 15 : 17}px ${MONO_FONT}`;
-          ctx.fillStyle = accent.primary;
-          ctx.fillText(g.hoursLabel, gx + 14, y + tileH - 12);
+          if (g.hoursLabel) {
+            ctx.font = `700 ${compact ? 16 : 18}px ${FONT}`;
+            ctx.fillStyle = accent.primary;
+            ctx.fillText(g.hoursLabel, gx + 16, startY + tileH - 14);
+          }
           ctx.restore();
         });
       }
-    } else if (games.length === 0) {
-      // Clean compact placeholder banner for Private Steam libraries (zero awkward blank void)
-      const emptyH = Math.min(92, availH);
-      fillRoundedRect(ctx, ix, y, iw, emptyH, 16, 'rgba(22, 27, 36, 0.68)');
-      strokeRoundedRect(ctx, ix, y, iw, emptyH, 16, 'rgba(255,255,255,0.08)', 1);
-      ctx.save();
-      ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
-      ctx.fillStyle = '#DDE3EC';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(
-        config.profile.isPrivateGames ? 'Steam Library Private' : 'No Public Games',
-        ix + 22,
-        y + emptyH * 0.40
-      );
-      ctx.font = `500 ${compact ? 15 : 16}px ${UI_FONT}`;
-      ctx.fillStyle = '#8F9BAC';
-      ctx.fillText('Switch to Custom Highlight or Custom Games', ix + 22, y + emptyH * 0.72);
-      ctx.restore();
     } else if (games.length > 0) {
-      // Spotlight OR Recent Grind mode
       let featured = games[0];
       if (config.highlightMode === 'spotlight' && config.spotlightAppId && !config.useManualGames) {
         const picked =
@@ -687,63 +710,61 @@ function drawProfileCardBody(
       }
 
       const secondaryGames = games.filter((g) => g.name !== featured.name).slice(0, 2);
-      const hasSecondary = secondaryGames.length > 0 && availH >= 196;
-      const primaryH = hasSecondary
-        ? Math.min(132, Math.round(availH * 0.56))
-        : Math.min(148, availH);
+      const hasSecondary = secondaryGames.length > 0 && availH >= 186;
+      const primaryH = hasSecondary ? Math.min(112, Math.round(availH * 0.54)) : Math.min(118, availH);
+      const secH = hasSecondary ? Math.min(76, availH - primaryH - 12) : 0;
+      const totalH = primaryH + (hasSecondary ? secH + 12 : 0);
+      const startY = y + Math.max(0, Math.round((availH - totalH) / 2));
 
       drawFeaturedBanner(
         ctx,
         ix,
-        y,
+        startY,
         iw,
         primaryH,
-        config.highlightMode === 'recent' ? 'RECENTLY PLAYED' : 'FEATURED GAME',
         featured.name,
-        featured.subtitle || `${featured.hoursLabel} played`,
+        featured.subtitle || featured.hoursLabel,
         featured.image,
         accent,
         compact
       );
 
-      if (hasSecondary) {
-        const secY = y + primaryH + 14;
-        const secH = Math.min(82, footerY - secY - Math.round(pad * 0.52));
-        if (secH >= 56) {
-          const gap = 14;
-          const tileW = (iw - gap * (secondaryGames.length - 1)) / secondaryGames.length;
-          secondaryGames.forEach((g, idx) => {
-            const gx = ix + idx * (tileW + gap);
-            fillRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(22, 27, 36, 0.86)');
-            strokeRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(255, 255, 255, 0.08)', 1);
+      if (hasSecondary && secH >= 56) {
+        const secY = startY + primaryH + 12;
+        const gap = 12;
+        const tileW = (iw - gap * (secondaryGames.length - 1)) / secondaryGames.length;
+        secondaryGames.forEach((g, idx) => {
+          const gx = ix + idx * (tileW + gap);
+          fillRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(22, 27, 36, 0.88)');
+          strokeRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(255, 255, 255, 0.09)', 1);
 
-            ctx.save();
-            ctx.font = `700 ${compact ? 18 : 20}px ${UI_FONT}`;
-            ctx.fillStyle = '#ECEFF4';
-            ctx.textBaseline = 'top';
-            ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 32), gx + 16, secY + 14);
+          ctx.save();
+          ctx.textBaseline = 'middle';
+          ctx.font = `700 ${compact ? 18 : 20}px ${FONT}`;
+          ctx.fillStyle = '#F2F5F9';
+          ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 32), gx + 16, secY + secH * 0.36);
 
-            ctx.font = `600 ${compact ? 15 : 17}px ${MONO_FONT}`;
+          if (g.hoursLabel) {
+            ctx.font = `700 ${compact ? 15 : 17}px ${FONT}`;
             ctx.fillStyle = accent.primary;
-            ctx.textBaseline = 'bottom';
-            ctx.fillText(g.hoursLabel, gx + 16, secY + secH - 12);
-            ctx.restore();
-          });
-        }
+            ctx.fillText(g.hoursLabel, gx + 16, secY + secH * 0.72);
+          }
+          ctx.restore();
+        });
       }
     }
   }
 
-  // 4. BOTTOM ROW: BIG FRIEND CODE + HIGH-CONTRAST QR
+  // 4. BOTTOM ROW: BOLD FRIEND CODE + HIGH-CONTRAST QR
   if (hasFooter) {
     if (config.showFriendCode && config.profile.friendCode) {
       ctx.save();
-      ctx.font = `700 ${compact ? 15 : 17}px ${UI_FONT}`;
-      ctx.fillStyle = '#8F9BAC';
+      ctx.font = `700 ${compact ? 15 : 17}px ${FONT}`;
+      ctx.fillStyle = '#929EB0';
       ctx.textBaseline = 'top';
       ctx.fillText('Friend Code', ix, footerY + Math.max(4, footerH - 76));
 
-      ctx.font = `800 ${compact ? 38 : 48}px ${MONO_FONT}`;
+      ctx.font = `800 ${compact ? 40 : 48}px ${FONT}`;
       ctx.fillStyle = '#F7F9FC';
       ctx.textBaseline = 'bottom';
       ctx.fillText(config.profile.friendCode, ix, footerY + footerH - 2);
@@ -763,7 +784,8 @@ export function renderSteamCard(
   videoElement?: HTMLVideoElement | null,
   timeSec = 0
 ) {
-  const { width: W, height: H } = ASPECT_DIMENSIONS[config.aspectRatio];
+  const dims = ASPECT_DIMENSIONS[config.aspectRatio] ?? ASPECT_DIMENSIONS['16:9'];
+  const { width: W, height: H } = dims;
   const accent = resolveAccentPalette(config.accentTone, config.customAccentHex);
   const displayName =
     config.displayNameOverride.trim() || config.profile.personaName || 'Steam Player';
@@ -780,7 +802,7 @@ export function renderSteamCard(
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
-      assets.avatarImage,
+      assets.blurredAvatarCanvas,
       0,
       0,
       W,
@@ -795,7 +817,8 @@ export function renderSteamCard(
     const isPortrait = H > W;
     const isLandscape = W > H;
     const cardW = Math.round(isPortrait ? W * 0.88 : isLandscape ? W * 0.64 : W * 0.84);
-    const cardH = Math.round(isPortrait ? H * 0.62 : H * 0.82);
+    const maxCardH = Math.round(isPortrait ? H * 0.64 : H * 0.82);
+    const cardH = computeProfileCardHeight(maxCardH, cardW, config, assets, games);
 
     let cardX = Math.round((W - cardW) / 2);
     if (isLandscape) {
@@ -823,11 +846,10 @@ export function renderSteamCard(
       drawMicroWatermark(ctx, W - 28, H - 20, 'right', 16);
     }
   } else if (config.layout === 'dossier') {
-    // Full-Width Editorial Dossier (ZERO empty black side box!)
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
-      assets.avatarImage,
+      assets.blurredAvatarCanvas,
       0,
       0,
       W,
@@ -862,7 +884,7 @@ export function renderSteamCard(
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
-      assets.avatarImage,
+      assets.blurredAvatarCanvas,
       0,
       0,
       W,
@@ -876,7 +898,8 @@ export function renderSteamCard(
 
     const pad = Math.round(Math.min(W, H) * 0.055);
     const cardW = W - pad * 2;
-    const cardH = Math.round(H * 0.56);
+    const maxCardH = Math.round(H * 0.56);
+    const cardH = computeProfileCardHeight(maxCardH, cardW, config, assets, games);
     const cardY = H - pad - cardH;
 
     drawProfileCardBody(
@@ -902,7 +925,7 @@ export function renderSteamCard(
       drawAmbientCanvasBackdrop(
         ctx,
         activeMedia,
-        assets.avatarImage,
+        assets.blurredAvatarCanvas,
         0,
         0,
         W,
@@ -916,12 +939,17 @@ export function renderSteamCard(
     }
 
     const pad = Math.round(Math.min(W, H) * 0.07);
+    const cardW = W - pad * 2;
+    const maxCardH = H - pad * 2;
+    const cardH = computeProfileCardHeight(maxCardH, cardW, config, assets, games);
+    const cardY = Math.round((H - cardH) / 2);
+
     drawProfileCardBody(
       ctx,
       pad,
-      pad,
-      W - pad * 2,
-      H - pad * 2,
+      cardY,
+      cardW,
+      cardH,
       config,
       assets,
       displayName,
@@ -932,7 +960,7 @@ export function renderSteamCard(
     );
 
     if (config.showWatermark) {
-      drawMicroWatermark(ctx, W - pad - 20, H - pad - 12, 'right', 15);
+      drawMicroWatermark(ctx, W - pad - 20, cardY + cardH - 12, 'right', 15);
     }
   }
 }

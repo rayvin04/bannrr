@@ -23,6 +23,7 @@ import {
   type SteamRenderAssets,
 } from './renderer';
 import { renderSteamCardToPng } from '@/core/export/download';
+import { extractSceneFromPng } from '@/core/export/pngMetadata';
 import { cn } from '@/lib/cn';
 
 interface SteamStageProps {
@@ -41,6 +42,9 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const clipObjectUrl = useStudioStore((s) => s.clipObjectUrl);
   const patchConfig = useStudioStore((s) => s.patchConfig);
   const updateConfig = useStudioStore((s) => s.updateConfig);
+  const uploadCustomBackdrop = useStudioStore((s) => s.uploadCustomBackdrop);
+  const uploadHighlightClip = useStudioStore((s) => s.uploadHighlightClip);
+  const importBackupJson = useStudioStore((s) => s.importBackupJson);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fullscreenCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,6 +53,8 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const [clipPlaying, setClipPlaying] = useState(true);
   const [copiedPng, setCopiedPng] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dropNotice, setDropNotice] = useState<string | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
   const dims = ASPECT_DIMENSIONS[config.aspectRatio];
@@ -165,7 +171,11 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
       }
     };
 
-    if (!needsAnimationLoop) {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!needsAnimationLoop || (prefersReducedMotion && !hasClipActive)) {
       drawToAll(0);
       return;
     }
@@ -173,13 +183,100 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     let rafId = 0;
     const startMs = performance.now();
     const tick = (now: number) => {
-      drawToAll((now - startMs) / 1000);
+      if (!document.hidden) {
+        drawToAll((now - startMs) / 1000);
+      }
       rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [config, dims.width, dims.height, assetsVersion, hasClipActive, needsAnimationLoop, fullscreen, videoRef]);
+
+  // Quick single-key studio shortcuts: F (Fullscreen), Space (Play/Pause clip), M (Mute)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f') {
+        e.preventDefault();
+        setFullscreen((prev) => !prev);
+      } else if (k === ' ' && hasClipActive) {
+        e.preventDefault();
+        togglePlay();
+      } else if (k === 'm' && hasClipActive) {
+        e.preventDefault();
+        updateConfig((prev) => ({
+          ...prev,
+          clip: { ...prev.clip, muted: !prev.clip.muted },
+        }));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasClipActive, updateConfig]);
+
+  async function handleStageDrop(e: React.DragEvent<HTMLElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+
+    const showNotice = (msg: string) => {
+      setDropNotice(msg);
+      setTimeout(() => setDropNotice(null), 2600);
+    };
+
+    if (file.type === 'image/png') {
+      const sceneJson = await extractSceneFromPng(file);
+      if (sceneJson) {
+        const ok = await importBackupJson(sceneJson);
+        if (ok) {
+          showNotice('Editable PNG restored');
+          return;
+        }
+      }
+    }
+
+    if (file.type.startsWith('image/')) {
+      await uploadCustomBackdrop(file);
+      showNotice('Backdrop updated');
+      return;
+    }
+
+    if (file.type.startsWith('video/')) {
+      if (file.size > 150 * 1024 * 1024) {
+        showNotice('Max clip size: 150 MB');
+        return;
+      }
+      const tempUrl = URL.createObjectURL(file);
+      try {
+        const duration = await new Promise<number>((resolve, reject) => {
+          const v = document.createElement('video');
+          v.preload = 'metadata';
+          v.src = tempUrl;
+          v.onloadedmetadata = () => resolve(Number.isFinite(v.duration) ? v.duration : 8);
+          v.onerror = () => reject(new Error('Decode failed'));
+        });
+        await uploadHighlightClip(file, duration);
+        showNotice('Clip loaded');
+      } catch {
+        showNotice('Unsupported video codec');
+      } finally {
+        URL.revokeObjectURL(tempUrl);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -238,8 +335,55 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   }
 
   return (
-    <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden p-5 sm:p-7 lg:min-h-0 lg:p-10">
+    <section
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!isDragging) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        setIsDragging(false);
+      }}
+      onDrop={handleStageDrop}
+      className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden p-5 sm:p-7 lg:min-h-0 lg:p-10"
+    >
       <video ref={videoRef} playsInline loop className="hidden" />
+
+      {/* Drag & Drop Overlay */}
+      <AnimatePresence>
+        {isDragging ? (
+          <motion.div
+            key="drop-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-[#D4A853] bg-[#0B0E14]/82 backdrop-blur-md"
+          >
+            <div className="text-center">
+              <div className="text-xl font-extrabold text-white">Drop to Load</div>
+              <div className="mt-1 text-sm font-semibold text-[#C8D0DC]">
+                Image · MP4 Clip · Bannrr PNG
+              </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Drop Floating Toast */}
+      <AnimatePresence>
+        {dropNotice ? (
+          <motion.div
+            key="drop-notice"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={SPRING}
+            className="bannrr-glass fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-[#D4A853]/45 bg-[#141820]/94 px-4 py-2 text-sm font-bold text-white shadow-2xl backdrop-blur-xl"
+          >
+            {dropNotice}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Subtle Site Cover Switcher (Batman & LEGO Website Background Only) */}
       <div className="relative z-20 flex w-full justify-end">
@@ -400,6 +544,9 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
         {fullscreen ? (
           <motion.div
             key="fullscreen-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Fullscreen banner preview"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
