@@ -8,6 +8,7 @@ import {
   ImagePlus,
   LayoutGrid,
   RotateCcw,
+  Sparkles,
   Trash2,
   User,
   Volume2,
@@ -17,7 +18,6 @@ import { useStudioStore } from '@/core/state/useStudioStore';
 import {
   ACCENT_PALETTES,
   ASPECT_DIMENSIONS,
-  CURATED_BACKDROPS,
   type AccentToneId,
   type AspectRatioId,
   type SteamLayoutId,
@@ -29,14 +29,11 @@ type EditorTab = 'profile' | 'media' | 'style';
 const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 const SWITCH_SPRING = { type: 'spring' as const, bounce: 0.12, visualDuration: 0.24 };
 
-const STATUS_CHIPS = ['Story Mode', 'LF Co-op', '100% Run', 'Chill'];
-const HIGHLIGHT_CHIPS = ['HIGHLIGHT', 'BOSS', 'CLUTCH', '100%'];
-
 const LAYOUT_OPTIONS: Array<{ id: SteamLayoutId; name: string; tag: string }> = [
-  { id: 'cinema', name: 'Cinema', tag: 'Full Bleed' },
+  { id: 'cinema', name: 'Centered', tag: 'Profile Card' },
   { id: 'dossier', name: 'Dossier', tag: 'Split View' },
   { id: 'poster', name: 'Poster', tag: '9:16 Reel' },
-  { id: 'collector', name: 'Collector', tag: 'Framed Card' },
+  { id: 'collector', name: 'Collector', tag: 'Clear Margin' },
 ];
 
 const RATIO_LABELS: Record<AspectRatioId, string> = {
@@ -131,7 +128,6 @@ export function SteamEditor() {
   const clipObjectUrl = useStudioStore((s) => s.clipObjectUrl);
   const patchConfig = useStudioStore((s) => s.patchConfig);
   const updateConfig = useStudioStore((s) => s.updateConfig);
-  const selectCuratedBackdrop = useStudioStore((s) => s.selectCuratedBackdrop);
   const uploadCustomBackdrop = useStudioStore((s) => s.uploadCustomBackdrop);
   const uploadHighlightClip = useStudioStore((s) => s.uploadHighlightClip);
   const clearHighlightClip = useStudioStore((s) => s.clearHighlightClip);
@@ -209,7 +205,7 @@ export function SteamEditor() {
   const clipSpan = Math.max(0, config.clip.trimEnd - config.clip.trimStart);
 
   return (
-    <aside className="bannrr-glass flex h-full flex-col border-t border-white/10 bg-[#0E1218]/90 backdrop-blur-xl lg:w-[424px] lg:shrink-0 lg:border-t-0 lg:border-r">
+    <aside className="bannrr-glass flex h-full flex-col border-t border-white/10 bg-[#0D1016]/84 backdrop-blur-2xl lg:w-[416px] lg:shrink-0 lg:border-t-0 lg:border-r">
       {/* Bold Sliding Segment Tabs */}
       <div className="border-b border-white/10 p-3">
         <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.06] p-1">
@@ -283,35 +279,6 @@ export function SteamEditor() {
                     placeholder="Short bio"
                     className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
                   />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-[#DCE2EC]">Status</label>
-                  <input
-                    type="text"
-                    value={config.statusTag}
-                    onChange={(e) => patchConfig({ statusTag: e.target.value })}
-                    placeholder="None"
-                    className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
-                  />
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {STATUS_CHIPS.map((preset) => (
-                      <motion.button
-                        key={preset}
-                        type="button"
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => patchConfig({ statusTag: preset })}
-                        className={cn(
-                          'rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors',
-                          config.statusTag === preset
-                            ? 'border-[#D4A853]/70 bg-[#D4A853]/18 text-white'
-                            : 'border-white/10 bg-white/[0.05] text-[#B8C1CF] hover:border-white/20 hover:text-white'
-                        )}
-                      >
-                        {preset}
-                      </motion.button>
-                    ))}
-                  </div>
                 </div>
               </div>
 
@@ -403,7 +370,7 @@ export function SteamEditor() {
                 </AnimatePresence>
               </div>
 
-              {/* Subtle Reset */}
+              {/* Reset */}
               <div className="border-t border-white/10 pt-4">
                 <motion.button
                   type="button"
@@ -427,63 +394,91 @@ export function SteamEditor() {
               transition={{ duration: 0.16, ease: 'easeOut' }}
               className="space-y-6"
             >
-              {/* Upload Screenshot / Clip */}
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleImageUpload(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
+              {/* Steam Default Card Backdrop */}
+              <div className="space-y-3">
+                <div className="text-sm font-bold text-[#DCE2EC]">Card Backdrop</div>
+
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => imageInputRef.current?.click()}
+                  onClick={() => patchConfig({ backdropType: 'steam' })}
                   className={cn(
-                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
-                    config.backdropType === 'upload'
+                    'flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-colors',
+                    config.backdropType === 'steam'
                       ? 'border-[#D4A853] bg-[#D4A853]/16'
                       : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
                   )}
                 >
-                  <ImagePlus className="size-5 text-white" />
-                  <div>
-                    <div className="text-[15px] font-bold text-white">Upload Shot</div>
-                    <div className="text-xs font-semibold text-[#96A0B0]">JPG · PNG</div>
+                  <div className="flex items-center gap-3">
+                    <Sparkles className="size-5 text-[#E5BF6F]" />
+                    <div>
+                      <div className="text-[15px] font-bold text-white">Steam Backdrop</div>
+                      <div className="text-xs font-semibold text-[#96A0B0]">From Profile</div>
+                    </div>
                   </div>
+                  {config.backdropType === 'steam' ? (
+                    <Check className="size-4 text-[#E5BF6F] stroke-[2.8]" />
+                  ) : null}
                 </motion.button>
 
-                <input
-                  ref={clipInputRef}
-                  type="file"
-                  accept="video/mp4,video/webm,video/quicktime"
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleClipUpload(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => clipInputRef.current?.click()}
-                  className={cn(
-                    'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
-                    config.backdropType === 'clip'
-                      ? 'border-[#D4A853] bg-[#D4A853]/16'
-                      : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
-                  )}
-                >
-                  <Film className="size-5 text-[#E5BF6F]" />
-                  <div>
-                    <div className="text-[15px] font-bold text-white">Upload Clip</div>
-                    <div className="text-xs font-semibold text-[#96A0B0]">5–15s MP4</div>
-                  </div>
-                </motion.button>
+                {/* User Custom Uploads */}
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleImageUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => imageInputRef.current?.click()}
+                    className={cn(
+                      'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
+                      config.backdropType === 'upload'
+                        ? 'border-[#D4A853] bg-[#D4A853]/16'
+                        : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
+                    )}
+                  >
+                    <ImagePlus className="size-5 text-white" />
+                    <div>
+                      <div className="text-[15px] font-bold text-white">Upload Shot</div>
+                      <div className="text-xs font-semibold text-[#96A0B0]">JPG · PNG</div>
+                    </div>
+                  </motion.button>
+
+                  <input
+                    ref={clipInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleClipUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => clipInputRef.current?.click()}
+                    className={cn(
+                      'flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition-colors',
+                      config.backdropType === 'clip'
+                        ? 'border-[#D4A853] bg-[#D4A853]/16'
+                        : 'border-white/12 bg-white/[0.05] hover:border-white/24 hover:bg-white/[0.08]'
+                    )}
+                  >
+                    <Film className="size-5 text-[#E5BF6F]" />
+                    <div>
+                      <div className="text-[15px] font-bold text-white">Upload Clip</div>
+                      <div className="text-xs font-semibold text-[#96A0B0]">5–15s MP4</div>
+                    </div>
+                  </motion.button>
+                </div>
               </div>
 
               {uploadError ? (
@@ -592,116 +587,22 @@ export function SteamEditor() {
                         />
                       </div>
                     </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-bold text-[#B8C1CF]">
-                        Clip Tag
-                      </label>
-                      <input
-                        type="text"
-                        value={config.clip.highlightTag}
-                        onChange={(e) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            clip: { ...prev.clip, highlightTag: e.target.value },
-                          }))
-                        }
-                        placeholder="None"
-                        className="h-10 w-full rounded-xl border border-white/12 bg-black/30 px-3 font-[family-name:var(--font-mono)] text-sm font-bold text-white focus:border-[#D4A853] focus:outline-none"
-                      />
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {HIGHLIGHT_CHIPS.map((tag) => (
-                          <motion.button
-                            key={tag}
-                            type="button"
-                            whileTap={{ scale: 0.95 }}
-                            onClick={() =>
-                              updateConfig((prev) => ({
-                                ...prev,
-                                clip: { ...prev.clip, highlightTag: tag },
-                              }))
-                            }
-                            className="rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1 font-[family-name:var(--font-mono)] text-xs font-bold text-[#C8D0DC] hover:text-white"
-                          >
-                            {tag}
-                          </motion.button>
-                        ))}
-                      </div>
-                    </div>
                   </motion.div>
                 ) : null}
               </AnimatePresence>
-
-              {/* Steam Points Shop Background (if equipped) */}
-              {config.profile.cosmetics.profileBackgroundUrl ? (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => patchConfig({ backdropType: 'steam' })}
-                  className={cn(
-                    'h-11 w-full rounded-xl border px-4 text-left text-sm font-bold transition-colors',
-                    config.backdropType === 'steam'
-                      ? 'border-[#D4A853] bg-[#D4A853]/16 text-white'
-                      : 'border-white/12 bg-white/[0.05] text-[#DCE2EC] hover:border-white/24'
-                  )}
-                >
-                  Steam Profile Background
-                </motion.button>
-              ) : null}
-
-              {/* Curated Game Screenshots */}
-              <div>
-                <div className="mb-3 text-sm font-bold text-[#DCE2EC]">Game Backdrops</div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {CURATED_BACKDROPS.map((item) => {
-                    const selected =
-                      config.backdropType === 'curated' && config.curatedBackdropId === item.id;
-                    return (
-                      <motion.button
-                        key={item.id}
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => selectCuratedBackdrop(item.id)}
-                        className={cn(
-                          'group relative overflow-hidden rounded-xl border text-left transition-colors',
-                          selected
-                            ? 'border-[#D4A853] ring-1 ring-[#D4A853]/40'
-                            : 'border-white/12 hover:border-white/28'
-                        )}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.url}
-                          alt={item.label}
-                          className="h-24 w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-                        <div className="absolute right-2.5 bottom-2 left-2.5">
-                          <div className="truncate text-sm font-bold text-white">{item.label}</div>
-                        </div>
-                        {selected ? (
-                          <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-[#D4A853] text-[#090B0E]">
-                            <Check className="size-3 stroke-[3]" />
-                          </span>
-                        ) : null}
-                      </motion.button>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* Framing Controls */}
               <div className="space-y-4 border-t border-white/10 pt-5">
                 <div>
                   <div className="mb-2 flex justify-between text-sm font-bold text-[#DCE2EC]">
-                    <span>Darkness</span>
+                    <span>Dim Backdrop</span>
                     <span className="font-[family-name:var(--font-mono)] text-[#B8C1CF] tabular-nums">
                       {Math.round(config.scrimStrength * 100)}%
                     </span>
                   </div>
                   <input
                     type="range"
-                    min={0.35}
+                    min={0.25}
                     max={0.88}
                     step={0.01}
                     value={config.scrimStrength}
@@ -795,7 +696,9 @@ export function SteamEditor() {
                       >
                         <div className="flex w-full items-center justify-between">
                           <span className="text-base font-extrabold text-white">{opt.name}</span>
-                          {active ? <Check className="size-4 text-[#E5BF6F] stroke-[2.8]" /> : null}
+                          {active ? (
+                            <Check className="size-4 text-[#E5BF6F] stroke-[2.8]" />
+                          ) : null}
                         </div>
                         <span className="mt-1 text-xs font-semibold text-[#9AA4B4]">{opt.tag}</span>
                       </motion.button>
@@ -859,9 +762,7 @@ export function SteamEditor() {
                           className="size-6 rounded-full border border-white/25"
                           style={{ backgroundColor: palette.primary }}
                         />
-                        <span className="text-xs font-bold text-[#D6DCE6]">
-                          {palette.label.split(' ')[1] || palette.label}
-                        </span>
+                        <span className="text-xs font-bold text-[#D6DCE6]">{palette.label}</span>
                       </motion.button>
                     );
                   })}

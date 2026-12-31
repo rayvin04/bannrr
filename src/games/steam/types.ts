@@ -4,7 +4,7 @@ export type AspectRatioId = '16:9' | '4:5' | '9:16' | '1:1';
 
 export type AccentToneId = 'steel' | 'brass' | 'crimson' | 'frost' | 'emerald';
 
-export type BackdropSourceType = 'curated' | 'upload' | 'clip' | 'steam';
+export type BackdropSourceType = 'steam' | 'upload' | 'clip';
 
 export interface SteamGameItem {
   appid: number;
@@ -28,7 +28,7 @@ export interface SteamProfileData {
   avatarUrl: string;
   countryCode?: string;
   timeCreated?: number;
-  personaState: number; // 0 offline, 1 online, 2 busy, 3 away, 4 snooze
+  personaState: number;
   currentGame?: string;
   steamLevel: number | null;
   totalGames: number | null;
@@ -40,21 +40,18 @@ export interface SteamProfileData {
   isDemo?: boolean;
 }
 
-export interface BackdropAsset {
+export interface SiteWallpaperAsset {
   id: string;
   label: string;
-  game: string;
   url: string;
-  focalX: number; // 0..1
-  focalY: number; // 0..1
 }
 
 export interface ClipSettings {
   blobId: string | null;
   fileName: string | null;
-  duration: number; // full clip duration in seconds
-  trimStart: number; // seconds
-  trimEnd: number; // seconds
+  duration: number;
+  trimStart: number;
+  trimEnd: number;
   muted: boolean;
   highlightTag: string;
 }
@@ -64,10 +61,9 @@ export interface SteamCardConfig {
   slotName: string;
   updatedAt: number;
   profile: SteamProfileData;
-  // User-editable overrides (critical for private profiles & custom vibe)
+  // User-editable overrides
   displayNameOverride: string;
   tagline: string;
-  statusTag: string; // e.g. "Playing Story Mode", "LF Co-op", ""
   manualGames: { name: string; hours: string }[];
   useManualGames: boolean;
   // Visibility toggles
@@ -83,20 +79,22 @@ export interface SteamCardConfig {
   aspectRatio: AspectRatioId;
   accentTone: AccentToneId;
   backdropType: BackdropSourceType;
-  curatedBackdropId: string;
   uploadedBackdropBlobId: string | null;
-  backdropFocalX: number; // 0..1
-  backdropFocalY: number; // 0..1
-  scrimStrength: number; // 0.35..0.88
-  transparentOuter: boolean; // collector mode PNG transparency
+  backdropFocalX: number;
+  backdropFocalY: number;
+  scrimStrength: number;
+  transparentOuter: boolean;
   clip: ClipSettings;
 }
 
-export const ASPECT_DIMENSIONS: Record<AspectRatioId, { width: number; height: number; label: string; hint: string }> = {
-  '16:9': { width: 1600, height: 900, label: '16:9', hint: 'Banner · Reddit · Discord' },
-  '4:5': { width: 1080, height: 1350, label: '4:5', hint: 'Facebook · Feed' },
-  '9:16': { width: 1080, height: 1920, label: '9:16', hint: 'TikTok · Reels · Stories' },
-  '1:1': { width: 1200, height: 1200, label: '1:1', hint: 'Square · Chat' },
+export const ASPECT_DIMENSIONS: Record<
+  AspectRatioId,
+  { width: number; height: number; label: string; hint: string }
+> = {
+  '16:9': { width: 1600, height: 900, label: '16:9', hint: 'Banner' },
+  '4:5': { width: 1080, height: 1350, label: '4:5', hint: 'Feed' },
+  '9:16': { width: 1080, height: 1920, label: '9:16', hint: 'Reels' },
+  '1:1': { width: 1200, height: 1200, label: '1:1', hint: 'Square' },
 };
 
 export const ACCENT_PALETTES: Record<
@@ -104,94 +102,48 @@ export const ACCENT_PALETTES: Record<
   { label: string; primary: string; soft: string; border: string }
 > = {
   steel: {
-    label: 'Gotham Steel',
+    label: 'Steel',
     primary: '#C8D3E3',
     soft: 'rgba(200, 211, 227, 0.16)',
-    border: 'rgba(200, 211, 227, 0.30)',
+    border: 'rgba(200, 211, 227, 0.32)',
   },
   brass: {
-    label: 'Arkham Brass',
+    label: 'Brass',
     primary: '#D4A853',
-    soft: 'rgba(212, 168, 83, 0.16)',
-    border: 'rgba(212, 168, 83, 0.36)',
+    soft: 'rgba(212, 168, 83, 0.18)',
+    border: 'rgba(212, 168, 83, 0.40)',
   },
   crimson: {
-    label: 'Crimson Signal',
+    label: 'Signal',
     primary: '#D95B66',
-    soft: 'rgba(217, 91, 102, 0.16)',
-    border: 'rgba(217, 91, 102, 0.35)',
+    soft: 'rgba(217, 91, 102, 0.18)',
+    border: 'rgba(217, 91, 102, 0.38)',
   },
   frost: {
-    label: 'Glacier Slate',
+    label: 'Slate',
     primary: '#7CB8D8',
-    soft: 'rgba(124, 184, 216, 0.16)',
-    border: 'rgba(124, 184, 216, 0.34)',
+    soft: 'rgba(124, 184, 216, 0.18)',
+    border: 'rgba(124, 184, 216, 0.36)',
   },
   emerald: {
-    label: 'Stealth Pine',
+    label: 'Pine',
     primary: '#6EC498',
-    soft: 'rgba(110, 196, 152, 0.16)',
-    border: 'rgba(110, 196, 152, 0.34)',
+    soft: 'rgba(110, 196, 152, 0.18)',
+    border: 'rgba(110, 196, 152, 0.36)',
   },
 };
 
-export const CURATED_BACKDROPS: BackdropAsset[] = [
-  {
-    id: 'batman-gotham-overlook',
-    label: 'Gotham Overlook',
-    game: 'Batman: Arkham City',
-    url: '/backdrops/batman-gotham-overlook.jpg',
-    focalX: 0.45,
-    focalY: 0.36,
-  },
-  {
-    id: 'batman-cowl',
-    label: 'Cowl Suit-Up',
-    game: 'Batman: Arkham City',
-    url: '/backdrops/batman-cowl.jpg',
-    focalX: 0.42,
-    focalY: 0.34,
-  },
-  {
-    id: 'batman-moonlight',
-    label: 'Arkham Moonlight',
-    game: 'Batman: Arkham City',
-    url: '/backdrops/batman-moonlight.jpg',
-    focalX: 0.5,
-    focalY: 0.35,
-  },
-  {
-    id: 'batman-portrait',
-    label: 'Dark Knight Watch',
-    game: 'Batman: Arkham City',
-    url: '/backdrops/batman-portrait.jpg',
-    focalX: 0.5,
-    focalY: 0.25,
-  },
-  {
-    id: 'lego-deathstar',
-    label: 'Death Star Corridor',
-    game: 'LEGO Star Wars',
-    url: '/backdrops/lego-deathstar.jpg',
-    focalX: 0.5,
-    focalY: 0.5,
-  },
-  {
-    id: 'lego-strykers',
-    label: "Stryker's Catwalk",
-    game: 'LEGO DC Super-Villains',
-    url: '/backdrops/lego-strykers.jpg',
-    focalX: 0.5,
-    focalY: 0.45,
-  },
-  {
-    id: 'lego-tatooine',
-    label: 'Tatooine Sands',
-    game: 'LEGO Star Wars',
-    url: '/backdrops/lego-tatooine.jpg',
-    focalX: 0.42,
-    focalY: 0.45,
-  },
+/**
+ * Curated Batman & LEGO screenshots used strictly as the website's own background cover
+ * (never baked into the user's Steam card).
+ */
+export const SITE_WALLPAPERS: SiteWallpaperAsset[] = [
+  { id: 'batman-gotham-overlook', label: 'Gotham Overlook', url: '/backdrops/batman-gotham-overlook.jpg' },
+  { id: 'batman-cowl', label: 'Cowl Suit-Up', url: '/backdrops/batman-cowl.jpg' },
+  { id: 'batman-moonlight', label: 'Arkham Moonlight', url: '/backdrops/batman-moonlight.jpg' },
+  { id: 'lego-deathstar', label: 'Death Star', url: '/backdrops/lego-deathstar.jpg' },
+  { id: 'lego-strykers', label: "Stryker's Island", url: '/backdrops/lego-strykers.jpg' },
+  { id: 'lego-tatooine', label: 'Tatooine', url: '/backdrops/lego-tatooine.jpg' },
 ];
 
 export const DEMO_STEAM_PROFILE: SteamProfileData = {
@@ -199,11 +151,10 @@ export const DEMO_STEAM_PROFILE: SteamProfileData = {
   friendCode: '852079950',
   personaName: 'Nightwatch',
   profileUrl: 'https://steamcommunity.com/profiles/76561198812345678',
-  avatarUrl: '/backdrops/batman-portrait.jpg',
+  avatarUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/capsule_231x87.jpg',
   countryCode: 'PH',
   timeCreated: 1546300800,
   personaState: 1,
-  currentGame: 'Batman: Arkham City GOTY',
   steamLevel: 42,
   totalGames: 84,
   totalHours: 1428,
@@ -213,35 +164,37 @@ export const DEMO_STEAM_PROFILE: SteamProfileData = {
       appid: 200260,
       name: 'Batman: Arkham City GOTY',
       playtimeHours: 118,
-      headerUrl: '/backdrops/batman-gotham-overlook.jpg',
+      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/header.jpg',
     },
     {
       appid: 920210,
       name: 'LEGO Star Wars: Skywalker Saga',
       playtimeHours: 74,
-      headerUrl: '/backdrops/lego-deathstar.jpg',
+      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/920210/header.jpg',
     },
     {
       appid: 829110,
       name: 'LEGO DC Super-Villains',
       playtimeHours: 51,
-      headerUrl: '/backdrops/lego-strykers.jpg',
+      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/829110/header.jpg',
     },
   ],
   recentGames: [],
-  cosmetics: {},
+  cosmetics: {
+    profileBackgroundUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/library_hero.jpg',
+  },
   isDemo: true,
 };
 
 export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
   return {
     id,
-    slotName: 'Gotham Showcase',
+    slotName: 'Nightwatch',
     updatedAt: Date.now(),
     profile: DEMO_STEAM_PROFILE,
     displayNameOverride: '',
-    tagline: 'Gotham stealth & co-op nights',
-    statusTag: 'Story Mode',
+    tagline: 'Stealth runs & co-op nights',
     manualGames: [
       { name: 'Batman: Arkham City GOTY', hours: '118' },
       { name: 'LEGO Star Wars: Skywalker Saga', hours: '74' },
@@ -257,13 +210,12 @@ export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
     showWatermark: true,
     layout: 'cinema',
     aspectRatio: '16:9',
-    accentTone: 'brass',
-    backdropType: 'curated',
-    curatedBackdropId: 'batman-gotham-overlook',
+    accentTone: 'steel',
+    backdropType: 'steam',
     uploadedBackdropBlobId: null,
-    backdropFocalX: 0.45,
-    backdropFocalY: 0.36,
-    scrimStrength: 0.64,
+    backdropFocalX: 0.5,
+    backdropFocalY: 0.5,
+    scrimStrength: 0.55,
     transparentOuter: false,
     clip: {
       blobId: null,

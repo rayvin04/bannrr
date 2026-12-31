@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Download, Film, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Download, Film, Image as ImageIcon, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
-import { ASPECT_DIMENSIONS, type AspectRatioId } from './types';
+import { ASPECT_DIMENSIONS, SITE_WALLPAPERS, type AspectRatioId } from './types';
 import {
   preloadSteamRenderAssets,
   renderSteamCard,
-  resolveActiveBackdropUrl,
   type SteamRenderAssets,
 } from './renderer';
 import { cn } from '@/lib/cn';
@@ -22,6 +21,8 @@ const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.35 };
 
 export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   const config = useStudioStore((s) => s.config);
+  const siteWallpaperIndex = useStudioStore((s) => s.siteWallpaperIndex);
+  const cycleSiteWallpaper = useStudioStore((s) => s.cycleSiteWallpaper);
   const uploadedBackdropUrl = useStudioStore((s) => s.uploadedBackdropUrl);
   const clipObjectUrl = useStudioStore((s) => s.clipObjectUrl);
   const patchConfig = useStudioStore((s) => s.patchConfig);
@@ -34,7 +35,7 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
 
   const dims = ASPECT_DIMENSIONS[config.aspectRatio];
   const hasClipActive = config.backdropType === 'clip' && Boolean(clipObjectUrl);
-  const ambientBackdropUrl = resolveActiveBackdropUrl(config, uploadedBackdropUrl);
+  const siteWallpaper = SITE_WALLPAPERS[siteWallpaperIndex] ?? SITE_WALLPAPERS[0];
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +60,6 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
     };
   }, [
     config.backdropType,
-    config.curatedBackdropId,
     config.profile.avatarUrl,
     config.profile.cosmetics.animatedAvatarUrl,
     config.profile.cosmetics.avatarFrameUrl,
@@ -148,18 +148,7 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
   }
 
   return (
-    <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden bg-[#080A0D] p-5 sm:p-7 lg:min-h-0 lg:p-10">
-      {/* Grounded Real-Screenshot Ambient Backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 scale-105 bg-cover bg-center opacity-25 blur-2xl"
-        style={{ backgroundImage: `url(${ambientBackdropUrl})` }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#080A0D]/72"
-      />
-
+    <section className="relative flex min-h-[420px] flex-1 flex-col items-center justify-between overflow-hidden p-5 sm:p-7 lg:min-h-0 lg:p-10">
       <video ref={videoRef} playsInline loop className="hidden" />
 
       {/* Centered Live Preview with Smooth Layout Morph */}
@@ -167,7 +156,7 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
         <motion.div
           layout
           transition={SPRING}
-          className="relative flex items-center justify-center overflow-hidden rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.72)] ring-1 ring-white/12"
+          className="relative flex items-center justify-center overflow-hidden rounded-2xl shadow-[0_28px_80px_rgba(0,0,0,0.75)] ring-1 ring-white/14"
           style={{
             aspectRatio: `${dims.width} / ${dims.height}`,
             width:
@@ -188,80 +177,95 @@ export function SteamStage({ videoRef, onOpenExport }: SteamStageProps) {
       </div>
 
       {/* Floating Apple-Style Frosted Dock */}
-      <div className="bannrr-glass relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/14 bg-[#12161E]/85 p-1.5 shadow-xl backdrop-blur-xl">
-        <div className="flex items-center gap-1">
-          {(Object.keys(ASPECT_DIMENSIONS) as AspectRatioId[]).map((ratio) => {
-            const active = config.aspectRatio === ratio;
-            return (
-              <button
-                key={ratio}
+      <div className="relative z-10 mt-5 flex w-full items-center justify-center">
+        <div className="bannrr-glass flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/14 bg-[#10141C]/86 p-1.5 shadow-xl backdrop-blur-2xl">
+          <div className="flex items-center gap-1">
+            {(Object.keys(ASPECT_DIMENSIONS) as AspectRatioId[]).map((ratio) => {
+              const active = config.aspectRatio === ratio;
+              return (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => patchConfig({ aspectRatio: ratio })}
+                  className={cn(
+                    'relative rounded-xl px-3.5 py-2 font-[family-name:var(--font-mono)] text-sm font-bold tabular-nums transition-colors',
+                    active ? 'text-white' : 'text-[#96A0B0] hover:text-white'
+                  )}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="stage-ratio-pill"
+                      transition={SPRING}
+                      className="absolute inset-0 rounded-xl bg-white/14"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{ratio}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {hasClipActive ? (
+            <>
+              <div className="h-5 w-px bg-white/12" />
+              <motion.button
                 type="button"
-                onClick={() => patchConfig({ aspectRatio: ratio })}
-                className={cn(
-                  'relative rounded-xl px-3.5 py-2 font-[family-name:var(--font-mono)] text-sm font-bold tabular-nums transition-colors',
-                  active ? 'text-white' : 'text-[#96A0B0] hover:text-white'
-                )}
+                whileTap={{ scale: 0.95 }}
+                onClick={togglePlay}
+                aria-label={clipPlaying ? 'Pause clip' : 'Play clip'}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"
               >
-                {active ? (
-                  <motion.span
-                    layoutId="stage-ratio-pill"
-                    transition={SPRING}
-                    className="absolute inset-0 rounded-xl bg-white/14"
-                  />
-                ) : null}
-                <span className="relative z-10">{ratio}</span>
-              </button>
-            );
-          })}
+                {clipPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
+                {clipPlaying ? 'Pause' : 'Play'}
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={() =>
+                  updateConfig((prev) => ({
+                    ...prev,
+                    clip: { ...prev.clip, muted: !prev.clip.muted },
+                  }))
+                }
+                aria-label={config.clip.muted ? 'Unmute clip' : 'Mute clip'}
+                className="rounded-xl p-2 text-white hover:bg-white/10"
+              >
+                {config.clip.muted ? (
+                  <VolumeX className="size-4 text-[#D95B66]" />
+                ) : (
+                  <Volume2 className="size-4 text-[#6EC498]" />
+                )}
+              </motion.button>
+            </>
+          ) : null}
+
+          <div className="h-5 w-px bg-white/12" />
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onOpenExport}
+            className="inline-flex items-center gap-2 rounded-xl bg-white/12 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/18"
+          >
+            {hasClipActive ? (
+              <Film className="size-4 text-[#E5BF6F]" />
+            ) : (
+              <Download className="size-4" />
+            )}
+            {hasClipActive ? 'Export Clip' : 'Export'}
+          </motion.button>
         </div>
 
-        {hasClipActive ? (
-          <>
-            <div className="h-5 w-px bg-white/12" />
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              onClick={togglePlay}
-              aria-label={clipPlaying ? 'Pause clip' : 'Play clip'}
-              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-white hover:bg-white/10"
-            >
-              {clipPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-              {clipPlaying ? 'Pause' : 'Play'}
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={() =>
-                updateConfig((prev) => ({
-                  ...prev,
-                  clip: { ...prev.clip, muted: !prev.clip.muted },
-                }))
-              }
-              aria-label={config.clip.muted ? 'Unmute clip' : 'Mute clip'}
-              className="rounded-xl p-2 text-white hover:bg-white/10"
-            >
-              {config.clip.muted ? (
-                <VolumeX className="size-4 text-[#D95B66]" />
-              ) : (
-                <Volume2 className="size-4 text-[#6EC498]" />
-              )}
-            </motion.button>
-          </>
-        ) : null}
-
-        <div className="h-5 w-px bg-white/12" />
+        {/* Subtle Site Cover Switcher (Batman & LEGO Website Background Only) */}
         <motion.button
           type="button"
-          whileTap={{ scale: 0.96 }}
-          onClick={onOpenExport}
-          className="inline-flex items-center gap-2 rounded-xl bg-white/12 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/18"
+          whileTap={{ scale: 0.95 }}
+          onClick={cycleSiteWallpaper}
+          title={`Switch website cover (${siteWallpaper.label})`}
+          aria-label="Switch website background cover"
+          className="bannrr-glass hidden items-center gap-2 rounded-xl border border-white/12 bg-[#10141C]/80 px-3 py-2 text-xs font-bold text-[#B8C1CF] backdrop-blur-xl transition-colors hover:border-white/24 hover:text-white xl:absolute xl:right-0 xl:inline-flex"
         >
-          {hasClipActive ? (
-            <Film className="size-4 text-[#E5BF6F]" />
-          ) : (
-            <Download className="size-4" />
-          )}
-          {hasClipActive ? 'Export Clip' : 'Export'}
+          <ImageIcon className="size-3.5 text-[#E5BF6F]" />
+          {siteWallpaper.label}
         </motion.button>
       </div>
     </section>
