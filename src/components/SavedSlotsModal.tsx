@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookmarkPlus, FolderOpen, Trash2, Upload, X } from 'lucide-react';
+import { BookmarkPlus, FolderOpen, HardDrive, Trash2, Upload, X } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { useMlbbStore } from '@/core/state/useMlbbStore';
+import { pruneOrphanMediaBlobs } from '@/core/db/dexie';
 import { MlbbIcon, SteamIcon } from './BrandIcons';
 
 interface SavedSlotsModalProps {
@@ -32,20 +33,41 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
 
   const [slotName, setSlotName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [storageLabel, setStorageLabel] = useState<string | null>(null);
+  const [cleanedLabel, setCleanedLabel] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isMlbb = activeGame === 'mlbb';
   const savedSlots = isMlbb ? mlbbSlots : steamSlots;
 
+  async function refreshStorageEstimate() {
+    if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return;
+    try {
+      const est = await navigator.storage.estimate();
+      const usedMb = ((est.usage ?? 0) / (1024 * 1024)).toFixed(1);
+      setStorageLabel(`${usedMb} MB`);
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     setImportError(null);
+    setCleanedLabel(null);
+    void refreshStorageEstimate();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  async function handleCleanUnused() {
+    const removed = await pruneOrphanMediaBlobs();
+    setCleanedLabel(removed > 0 ? `Freed ${removed} files` : 'Already clean');
+    void refreshStorageEstimate();
+  }
 
   async function handleSave(e?: FormEvent) {
     e?.preventDefault();
@@ -185,7 +207,7 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
               )}
             </div>
 
-            <div className="mt-5 border-t border-white/10 pt-5">
+            <div className="mt-5 space-y-3 border-t border-white/10 pt-5">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -206,8 +228,22 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
                 Import Backup
               </motion.button>
               {importError ? (
-                <p className="mt-2 text-sm font-bold text-[#F8C2C7]">{importError}</p>
+                <p className="text-sm font-bold text-[#F8C2C7]">{importError}</p>
               ) : null}
+
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-bold text-[#96A0B0]">
+                <span className="flex items-center gap-2 tabular-nums">
+                  <HardDrive className="size-3.5 text-[#7C8698]" />
+                  {storageLabel ? `Storage · ${storageLabel}` : 'Browser Storage'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCleanUnused()}
+                  className="text-[#E5BF6F] transition-colors hover:text-white"
+                >
+                  {cleanedLabel ?? 'Free Unused Media'}
+                </button>
+              </div>
             </div>
           </motion.div>
         </motion.div>

@@ -1,28 +1,38 @@
 # Bannrr
 
-Open-source, zero-database, client-first gamer banner & highlight studio.
+Open-source, zero-database, client-first gamer banner & MP4 highlight studio for **Steam** and **Mobile Legends: Bang Bang (MLBB)**.
 
-Built for clean, dark, real-screenshot game cards—no neon bloat, no forced logins, and zero server uploads. All screenshots, video highlight clips, and drafts stay on your device in IndexedDB so refreshing never wipes your work.
+Live at **[bannrr.r4yv.tech](https://bannrr.r4yv.tech)** — zero login, zero server media uploads, and IndexedDB autosave so refreshing never wipes your card.
 
-## v1 — Steam Pro Suite
-- **Zero-Login Live Lookup:** Paste a Steam profile URL, vanity name, SteamID64, or Friend Code.
-- **Points Shop Cosmetics:** Loads equipped Steam avatar frames and profile avatars alongside Steam Level, Top Played Games, hours, and a scannable Friend Code QR.
-- **Real Game Screenshot Backdrops:** Drop your own Steam screenshots or pick from curated dark backdrops in `public/backdrops/`.
-- **5–15s Steam Recording MP4 Highlights:** Trim local gameplay clips right in the browser and export GPU-accelerated **MP4 (H.264 + AAC audio)** with a 1-click Mute toggle, or crisp **PNG** cards.
-- **Private-Profile Overrides:** Missing public game stats? Edit your display name, tagline, status, and favorite games directly.
-- **Auto-Saved Locally:** Every edit, screenshot, and clip auto-saves to browser IndexedDB with Undo/Redo and multiple saved card slots.
+## Features
 
-## Roadmap
-- **v2:** Mobile Legends: Bang Bang (MLBB) standalone studio (LF Duo / 5-Man / Squad cards, original SVG role & rank emblems, client-side AI hero cutouts, Savage/Maniac MP4 highlights).
-- **v3:** Optional Unified Gamer Passport + additional standalone game modules.
+### Steam Studio
+- **Live Zero-Login Lookup:** Paste a Steam URL, vanity name, SteamID64, or Friend Code.
+- **Profile-First Layouts:** Cinema, Full Banner, Poster, and Collector modes across `16:9`, `4:5`, `9:16`, and `1:1`.
+- **Flexible Highlights & Stats:** Spotlight (pick any owned/recent game), Top 3, Recent, or Custom showcase, plus reorderable stats (Games, Playtime, Level, Joined, Badges, Friends) and Points Shop avatar frames.
+- **Live GitHub README & OBS Embed:** Auto-updating SVG endpoint at `/api/card?q=<steam-id>&accent=brass` (add `&bg=transparent` for OBS Browser Sources).
+
+### Mobile Legends: Bang Bang (MLBB) Studio
+- **3 Purpose-Built Modes:** Solo **Passport** (`LF Duo`, `LF 5-Man`, `LF Trio`, `Open RG`, `MCL`), **Highlight** (`SAVAGE`, `MANIAC`, `WIPE OUT`, `MVP` 16:9 & 9:16 Reels), and **Squad** (Duo / Trio / 5-Man team roster cards).
+- **Original MIT Emblems:** Custom geometric vector role icons (`Roam`, `Jungler`, `Gold`, `Mid`, `EXP`, `Fill`) and rank crests (`Warrior` → `Mythical Immortal`) — zero scraped wiki or publisher assets.
+- **On-Device AI Hero Cutout:** Upload a transparent hero PNG or any in-game hero screenshot and click **Remove BG** (lazy-loaded client-side `@imgly/background-removal`) with scale, offset, flip, and shadow controls.
+- **1-Click LF Post Caption:** Copies a ready-to-paste Facebook / Discord / Reddit LF caption with IGN, `UID (Zone)`, Rank & Stars, Roles, and Win Rate.
+
+### Shared Studio Engine
+- **Editable PNGs & 60 FPS GPU MP4 Export:** Export PNGs with embedded scene metadata (drop an exported `.png` back onto the canvas to resume editing) or trim 5–15s local MP4/WebM gameplay clips with WebCodecs + Mediabunny (H.264 + AAC).
+- **Drag-and-Drop & Shortcuts:** Drop images, Editable PNGs, or gameplay clips onto the stage. Use `Ctrl+K` for the command palette, `F` for fullscreen, `Space` for play/pause, `M` for mute, and `Ctrl+Z/Y` for Undo/Redo.
+- **Private & Local-First:** Drafts, saved snapshots, and media blobs stay in your browser's IndexedDB with automatic orphan blob cleanup.
 
 ## Quick Start
+
 ```bash
 npm install
 cp .env.example .env.local
-# Add your free STEAM_API_KEY to .env.local (optional — Demo Mode works without a key)
+# Optional: add STEAM_API_KEY (free at steamcommunity.com/dev/apikey)
+# Demo Mode & MLBB Studio work without an API key
 npm run dev
 ```
 
 ## License & Notices
-Source code is MIT licensed (`LICENSE`). See `NOTICE.md` for publisher disclaimers and `/public/backdrops` exclusions.
+
+Source code and original vector icons are licensed under the **MIT License** (`LICENSE`). See [`NOTICE.md`](./NOTICE.md) for third-party trademark disclaimers and `/public/backdrops` + `/public/icons` exclusions.

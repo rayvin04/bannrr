@@ -9,6 +9,7 @@ import { SITE_WALLPAPERS } from '@/games/steam/types';
 import { TopBar } from './TopBar';
 import { ExportModal } from './ExportModal';
 import { SavedSlotsModal } from './SavedSlotsModal';
+import { CommandPalette } from './CommandPalette';
 import { SteamEditor } from '@/games/steam/SteamEditor';
 import { SteamStage } from '@/games/steam/SteamStage';
 import { MlbbEditor } from '@/games/mlbb/MlbbEditor';
@@ -118,6 +119,10 @@ export function BannrrStudio() {
           getPreviewVideo={() => previewVideoRef.current}
         />
         <SavedSlotsModal open={savedOpen} onClose={() => setSavedOpen(false)} />
+        <CommandPalette
+          onOpenExport={() => setExportOpen(true)}
+          onOpenSaved={() => setSavedOpen(true)}
+        />
       </div>
     </MotionConfig>
   );

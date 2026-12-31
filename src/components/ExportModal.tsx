@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Check,
+  Code2,
   Download,
   FileJson,
   Film,
@@ -12,6 +13,7 @@ import {
   Link2,
   Loader2,
   MessageSquareText,
+  MonitorPlay,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
@@ -64,6 +66,7 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   const [mp4Stage, setMp4Stage] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState<'readme' | 'obs' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -189,6 +192,30 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
       await navigator.clipboard.writeText(formatMlbbLfCaption(mlbbConfig));
       setCopiedCaption(true);
       setTimeout(() => setCopiedCaption(false), 2000);
+    } catch {
+      setStatusMessage('Copy failed');
+    }
+  }
+
+  async function handleCopyLiveEmbed(mode: 'readme' | 'obs') {
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://bannrr.r4yv.tech';
+    const q = encodeURIComponent(steamConfig.profile.steamId);
+    const accent = encodeURIComponent(
+      steamConfig.accentTone === 'auto' ? 'brass' : steamConfig.accentTone
+    );
+    const url =
+      mode === 'obs'
+        ? `${origin}/api/card?q=${q}&accent=${accent}&bg=transparent`
+        : `${origin}/api/card?q=${q}&accent=${accent}`;
+    const payload =
+      mode === 'obs'
+        ? url
+        : `[![Steam Card](${url})](${steamConfig.profile.profileUrl || origin})`;
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedEmbed(mode);
+      setTimeout(() => setCopiedEmbed(null), 2000);
     } catch {
       setStatusMessage('Copy failed');
     }
@@ -352,7 +379,37 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
                   {copiedCaption ? 'Copied LF Post Caption' : 'Copy FB / Discord LF Caption'}
                 </motion.button>
               </div>
-            ) : null}
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleCopyLiveEmbed('readme')}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] text-xs font-bold text-[#DCE2EC] transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {copiedEmbed === 'readme' ? (
+                    <Check className="size-3.5 text-[#6EC498]" />
+                  ) : (
+                    <Code2 className="size-3.5 text-[#E5BF6F]" />
+                  )}
+                  {copiedEmbed === 'readme' ? 'Copied Markdown' : 'GitHub README'}
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleCopyLiveEmbed('obs')}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] text-xs font-bold text-[#DCE2EC] transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {copiedEmbed === 'obs' ? (
+                    <Check className="size-3.5 text-[#6EC498]" />
+                  ) : (
+                    <MonitorPlay className="size-3.5 text-[#E5BF6F]" />
+                  )}
+                  {copiedEmbed === 'obs' ? 'Copied OBS URL' : 'OBS Overlay'}
+                </motion.button>
+              </div>
+            )}
 
             <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-white/10 pt-5">
               <motion.button
