@@ -1,15 +1,19 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  CheckCircle2,
+  ClipboardPaste,
   Download,
+  Info,
   Loader2,
   Redo2,
   Search,
   Undo2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
 import { fetchSteamProfile } from '@/games/steam/api';
@@ -20,15 +24,18 @@ interface TopBarProps {
   onOpenSaved: () => void;
 }
 
-const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
+const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.28 };
 
 export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: 'error' | 'info' | 'ok'; text: string } | null>(
-    null
-  );
+  const [toast, setToast] = useState<{
+    id: number;
+    kind: 'error' | 'info' | 'ok';
+    text: string;
+  } | null>(null);
   const [showMlbb, setShowMlbb] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const pastLen = useStudioStore((s) => s.past.length);
   const futureLen = useStudioStore((s) => s.future.length);
@@ -37,31 +44,52 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
   const redo = useStudioStore((s) => s.redo);
   const applySteamProfile = useStudioStore((s) => s.applySteamProfile);
 
+  function showToast(kind: 'error' | 'info' | 'ok', text: string) {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), kind, text });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  async function handlePaste() {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setQuery(text.trim());
+      }
+    } catch {
+      showToast('info', 'Paste with Ctrl+V');
+    }
+  }
+
   async function handleLookup(e: FormEvent) {
     e.preventDefault();
     if (!query.trim() || loading) return;
     setLoading(true);
-    setFeedback(null);
 
     const res = await fetchSteamProfile(query);
     setLoading(false);
 
     if (res.ok) {
       applySteamProfile(res.data);
-      setFeedback({
-        kind: 'ok',
-        text: res.data.isPrivateGames
-          ? `${res.data.personaName} loaded · Private library`
-          : `${res.data.personaName} loaded`,
-      });
+      showToast(
+        'ok',
+        res.data.isPrivateGames
+          ? `${res.data.personaName} · Private library`
+          : `${res.data.personaName} loaded`
+      );
     } else {
-      setFeedback({
-        kind: res.error.code === 'MISSING_API_KEY' ? 'info' : 'error',
-        text:
-          res.error.code === 'MISSING_API_KEY'
-            ? 'STEAM_API_KEY missing in server env'
-            : res.error.message,
-      });
+      showToast(
+        res.error.code === 'MISSING_API_KEY' ? 'info' : 'error',
+        res.error.code === 'MISSING_API_KEY' ? 'STEAM_API_KEY missing' : res.error.message
+      );
     }
   }
 
@@ -99,7 +127,7 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
             </div>
           </div>
 
-          {/* Direct Steam Lookup */}
+          {/* Direct Steam Lookup with 1-Tap Paste */}
           <form
             onSubmit={handleLookup}
             className="order-3 flex w-full max-w-xl flex-1 items-center gap-2 lg:order-2"
@@ -112,8 +140,18 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Steam URL, ID, or Friend Code"
                 aria-label="Steam profile lookup"
-                className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] pr-4 pl-10 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] pr-11 pl-10 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
               />
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={handlePaste}
+                title="Paste from clipboard"
+                aria-label="Paste Steam ID"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1.5 text-[#8C96A8] transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <ClipboardPaste className="size-4" />
+              </motion.button>
             </div>
             <motion.button
               type="submit"
@@ -177,39 +215,48 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
             </motion.button>
           </div>
         </div>
+      </header>
 
-        {/* Inline Lookup Status */}
-        <AnimatePresence initial={false}>
-          {feedback ? (
+      {/* Zero-Space Floating Toast Popup */}
+      <div className="pointer-events-none fixed top-4 left-1/2 z-50 -translate-x-1/2 px-4">
+        <AnimatePresence>
+          {toast ? (
             <motion.div
-              key="lookup-feedback"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
+              key={toast.id}
+              initial={{ opacity: 0, y: -14, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.95 }}
               transition={SPRING}
               className={cn(
-                'flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm font-semibold lg:px-6',
-                feedback.kind === 'error' &&
-                  'border-[#D95B66]/35 bg-[#D95B66]/14 text-[#F8C2C7]',
-                feedback.kind === 'info' &&
-                  'border-[#D4A853]/35 bg-[#D4A853]/14 text-[#F2DAA7]',
-                feedback.kind === 'ok' &&
-                  'border-[#6EC498]/35 bg-[#6EC498]/14 text-[#C6F0DA]'
+                'bannrr-glass pointer-events-auto flex items-center gap-2.5 rounded-full border px-4 py-2.5 text-sm font-bold shadow-2xl backdrop-blur-2xl',
+                toast.kind === 'ok' &&
+                  'border-[#6EC498]/45 bg-[#101A16]/92 text-[#C8F3DC]',
+                toast.kind === 'info' &&
+                  'border-[#D4A853]/45 bg-[#1C1810]/92 text-[#F5DEB0]',
+                toast.kind === 'error' &&
+                  'border-[#D95B66]/45 bg-[#1D1114]/92 text-[#F9C6CB]'
               )}
             >
-              <span>{feedback.text}</span>
+              {toast.kind === 'ok' ? (
+                <CheckCircle2 className="size-4 shrink-0 text-[#6EC498]" />
+              ) : toast.kind === 'info' ? (
+                <Info className="size-4 shrink-0 text-[#E5BF6F]" />
+              ) : (
+                <XCircle className="size-4 shrink-0 text-[#D95B66]" />
+              )}
+              <span className="whitespace-nowrap">{toast.text}</span>
               <button
                 type="button"
-                onClick={() => setFeedback(null)}
-                aria-label="Dismiss status"
-                className="rounded-lg p-1 hover:bg-white/10"
+                onClick={() => setToast(null)}
+                aria-label="Dismiss notification"
+                className="ml-1 rounded-full p-0.5 opacity-75 transition-opacity hover:opacity-100"
               >
-                <X className="size-4" />
+                <X className="size-3.5" />
               </button>
             </motion.div>
           ) : null}
         </AnimatePresence>
-      </header>
+      </div>
 
       {/* MLBB Next Module Sheet */}
       <AnimatePresence>

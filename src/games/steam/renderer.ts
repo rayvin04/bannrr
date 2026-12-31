@@ -1,4 +1,10 @@
-import { ACCENT_PALETTES, ASPECT_DIMENSIONS, type SteamCardConfig } from './types';
+import {
+  ALL_STAT_META,
+  ASPECT_DIMENSIONS,
+  resolveAccentPalette,
+  type StatKeyId,
+  type SteamCardConfig,
+} from './types';
 import { toCanvasSafeImageUrl } from './api';
 import {
   drawCoverMedia,
@@ -10,12 +16,15 @@ import {
   traceRoundedRect,
   truncateCanvasText,
 } from '@/core/canvas/primitives';
+import { drawAmbientEffect, drawFoilSweepBorder } from '@/core/canvas/effects';
 
 export interface SteamRenderAssets {
   backdropImage: HTMLImageElement | null;
   avatarImage: HTMLImageElement | null;
   avatarFrameImage: HTMLImageElement | null;
-  gameHeaders: Array<HTMLImageElement | null>;
+  spotlightImage: HTMLImageElement | null;
+  customShowcaseImage: HTMLImageElement | null;
+  gameHeaders: Map<number, HTMLImageElement | null>;
   qrCanvas: HTMLCanvasElement | null;
 }
 
@@ -23,12 +32,6 @@ const DISPLAY_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
 const UI_FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", ui-monospace, monospace';
 
-/**
- * Resolves the Steam card's own backdrop:
- * 1. User-uploaded screenshot (if selected)
- * 2. Steam profile's own equipped Points Shop Profile Background
- * 3. Fallback: player's #1 most-played Steam game artwork (or dark matte obsidian if none)
- */
 export function resolveCardBackdropUrl(
   config: SteamCardConfig,
   uploadedBackdropUrl: string | null
@@ -49,7 +52,8 @@ export function resolveCardBackdropUrl(
 
 export async function preloadSteamRenderAssets(
   config: SteamCardConfig,
-  uploadedBackdropUrl: string | null
+  uploadedBackdropUrl: string | null,
+  customShowcaseImageUrl?: string | null
 ): Promise<SteamRenderAssets> {
   const backdropSrc = resolveCardBackdropUrl(config, uploadedBackdropUrl);
   const avatarSrc = toCanvasSafeImageUrl(
@@ -60,35 +64,88 @@ export async function preloadSteamRenderAssets(
       ? toCanvasSafeImageUrl(config.profile.cosmetics.avatarFrameUrl)
       : null;
 
-  const gamesToLoad = config.useManualGames ? [] : config.profile.topGames.slice(0, 3);
+  // Gather unique games needed for spotlight, top3, and recent modes
+  const uniqueGames = new Map<number, string>();
+  for (const g of config.profile.topGames.slice(0, 6)) {
+    uniqueGames.set(g.appid, g.headerUrl);
+  }
+  for (const g of config.profile.recentGames.slice(0, 4)) {
+    uniqueGames.set(g.appid, g.headerUrl);
+  }
+  if (config.spotlightAppId) {
+    const found =
+      config.profile.topGames.find((g) => g.appid === config.spotlightAppId) ||
+      config.profile.recentGames.find((g) => g.appid === config.spotlightAppId);
+    if (found) uniqueGames.set(found.appid, found.headerUrl);
+  }
 
-  const [backdropImage, avatarImage, avatarFrameImage, qrCanvas, ...gameHeaders] = await Promise.all([
+  const gameEntries = Array.from(uniqueGames.entries());
+
+  const [
+    backdropImage,
+    avatarImage,
+    avatarFrameImage,
+    customShowcaseImage,
+    qrCanvas,
+    ...loadedHeaders
+  ] = await Promise.all([
     loadCanvasImage(backdropSrc),
     loadCanvasImage(avatarSrc),
     loadCanvasImage(frameSrc),
+    loadCanvasImage(customShowcaseImageUrl),
     config.showQrCode && config.profile.profileUrl
       ? loadQrCanvas(config.profile.profileUrl, 240)
       : Promise.resolve(null),
-    ...gamesToLoad.map((g) => loadCanvasImage(toCanvasSafeImageUrl(g.headerUrl))),
+    ...gameEntries.map(([, url]) => loadCanvasImage(toCanvasSafeImageUrl(url))),
   ]);
+
+  const gameHeaders = new Map<number, HTMLImageElement | null>();
+  gameEntries.forEach(([appid], i) => {
+    gameHeaders.set(appid, loadedHeaders[i] ?? null);
+  });
+
+  const spotlightId = config.spotlightAppId ?? config.profile.topGames[0]?.appid ?? null;
+  const spotlightImage = spotlightId ? (gameHeaders.get(spotlightId) ?? null) : null;
 
   return {
     backdropImage,
     avatarImage,
     avatarFrameImage,
+    spotlightImage,
+    customShowcaseImage,
     gameHeaders,
     qrCanvas,
   };
 }
 
 interface DisplayGameRow {
+  appid?: number;
   name: string;
   hoursLabel: string;
-  hoursNumeric: number;
+  subtitle?: string;
   image: HTMLImageElement | null;
 }
 
-function getDisplayGames(config: SteamCardConfig, assets: SteamRenderAssets): DisplayGameRow[] {
+function getStatDisplayValue(key: StatKeyId, config: SteamCardConfig): string {
+  switch (key) {
+    case 'games':
+      return config.profile.totalGames !== null ? String(config.profile.totalGames) : 'Private';
+    case 'hours':
+      return config.profile.totalHours !== null
+        ? `${config.profile.totalHours.toLocaleString()}h`
+        : '—';
+    case 'level':
+      return config.profile.steamLevel !== null ? String(config.profile.steamLevel) : '—';
+    case 'joined':
+      return formatYearFromUnix(config.profile.timeCreated);
+    case 'badges':
+      return config.profile.badgesCount !== null ? String(config.profile.badgesCount) : '—';
+    case 'friends':
+      return config.profile.friendsCount !== null ? String(config.profile.friendsCount) : '—';
+  }
+}
+
+function getHighlightGames(config: SteamCardConfig, assets: SteamRenderAssets): DisplayGameRow[] {
   if (config.useManualGames) {
     return config.manualGames
       .filter((g) => g.name.trim().length > 0)
@@ -98,16 +155,30 @@ function getDisplayGames(config: SteamCardConfig, assets: SteamRenderAssets): Di
         return {
           name: g.name.trim(),
           hoursLabel: hrs > 0 ? `${hrs}h` : 'Featured',
-          hoursNumeric: hrs,
+          subtitle: hrs > 0 ? `${hrs}h played` : 'Featured',
           image: null,
         };
       });
   }
-  return config.profile.topGames.slice(0, 3).map((g, idx) => ({
+
+  if (config.highlightMode === 'recent' && config.profile.recentGames.length > 0) {
+    return config.profile.recentGames.slice(0, 3).map((g) => ({
+      appid: g.appid,
+      name: g.name,
+      hoursLabel: g.playtime2WeeksHours ? `${g.playtime2WeeksHours}h / 2w` : `${g.playtimeHours}h`,
+      subtitle: g.playtime2WeeksHours
+        ? `${g.playtime2WeeksHours}h past 2 weeks · ${g.playtimeHours}h total`
+        : `${g.playtimeHours}h played`,
+      image: assets.gameHeaders.get(g.appid) ?? null,
+    }));
+  }
+
+  return config.profile.topGames.slice(0, 3).map((g) => ({
+    appid: g.appid,
     name: g.name,
     hoursLabel: `${g.playtimeHours}h`,
-    hoursNumeric: g.playtimeHours,
-    image: assets.gameHeaders[idx] ?? null,
+    subtitle: `${g.playtimeHours}h played`,
+    image: assets.gameHeaders.get(g.appid) ?? null,
   }));
 }
 
@@ -155,7 +226,7 @@ function drawLevelBadge(
   rightX: number,
   y: number,
   level: number,
-  accent: (typeof ACCENT_PALETTES)['steel'],
+  accent: { primary: string; soft: string },
   scale = 1
 ) {
   ctx.save();
@@ -192,12 +263,10 @@ function drawHighContrastQr(
   boxSize: number
 ) {
   ctx.save();
-  // Crisp high-contrast white backing so mobile cameras scan instantly
   fillRoundedRect(ctx, x, y, boxSize, boxSize, 14, '#F5F7FA');
   const pad = Math.round(boxSize * 0.08);
   const inner = boxSize - pad * 2;
 
-  // Invert light-on-transparent QR to dark-on-white cleanly using an offscreen mask
   const temp = document.createElement('canvas');
   temp.width = qrCanvas.width;
   temp.height = qrCanvas.height;
@@ -249,8 +318,7 @@ function drawAmbientCanvasBackdrop(
     drawCoverMedia(ctx, media, x, y, w, h, focalX, focalY);
   }
 
-  // Balanced dark scrim so the centered profile card always stands out cleanly
-  ctx.fillStyle = `rgba(9, 11, 16, ${Math.min(0.86, Math.max(0.28, scrimStrength))})`;
+  ctx.fillStyle = `rgba(9, 11, 16, ${Math.min(0.86, Math.max(0.24, scrimStrength))})`;
   ctx.fillRect(x, y, w, h);
 
   const vignette = ctx.createRadialGradient(
@@ -268,13 +336,55 @@ function drawAmbientCanvasBackdrop(
   ctx.restore();
 }
 
-/**
- * Draws the core Profile-First Identity Card (inspired by clear card hierarchy:
- * 1. Big Avatar + Huge Display Name + Level Badge
- * 2. Prominent Stats Row
- * 3. Featured Top Game Banner + Secondary Games
- * 4. Bold Friend Code + High-Contrast QR)
- */
+function drawFeaturedBanner(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  title: string,
+  subtitle: string,
+  image: HTMLImageElement | null,
+  accent: { primary: string },
+  compact: boolean
+) {
+  fillRoundedRect(ctx, x, y, w, h, 18, 'rgba(24, 30, 40, 0.92)');
+  if (image) {
+    ctx.save();
+    traceRoundedRect(ctx, x, y, w, h, 18);
+    ctx.clip();
+    const artW = Math.round(w * 0.5);
+    drawCoverMedia(ctx, image, x + w - artW, y, artW, h, 0.5, 0.5);
+    const blend = ctx.createLinearGradient(x + w - artW - 24, y, x + w, y);
+    blend.addColorStop(0, 'rgba(24, 30, 40, 1)');
+    blend.addColorStop(0.42, 'rgba(24, 30, 40, 0.62)');
+    blend.addColorStop(1, 'rgba(24, 30, 40, 0.14)');
+    ctx.fillStyle = blend;
+    ctx.fillRect(x + w - artW - 24, y, artW + 24, h);
+    ctx.restore();
+  }
+  strokeRoundedRect(ctx, x, y, w, h, 18, 'rgba(255, 255, 255, 0.10)', 1.25);
+
+  ctx.save();
+  ctx.font = `700 ${compact ? 14 : 15}px ${MONO_FONT}`;
+  ctx.fillStyle = accent.primary;
+  ctx.textBaseline = 'top';
+  ctx.fillText(truncateCanvasText(ctx, label.toUpperCase(), w * 0.58), x + 22, y + 18);
+
+  ctx.font = `800 ${compact ? 24 : 30}px ${DISPLAY_FONT}`;
+  ctx.fillStyle = '#F7F9FC';
+  ctx.fillText(truncateCanvasText(ctx, title, w * 0.62), x + 22, y + 42);
+
+  if (subtitle) {
+    ctx.font = `600 ${compact ? 17 : 20}px ${MONO_FONT}`;
+    ctx.fillStyle = '#B8C2D1';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(truncateCanvasText(ctx, subtitle, w * 0.62), x + 22, y + h - 18);
+  }
+  ctx.restore();
+}
+
 function drawProfileCardBody(
   ctx: CanvasRenderingContext2D,
   cardX: number,
@@ -285,28 +395,66 @@ function drawProfileCardBody(
   assets: SteamRenderAssets,
   displayName: string,
   games: DisplayGameRow[],
-  accent: (typeof ACCENT_PALETTES)['steel'],
-  surfaceAlpha = 0.86
+  accent: { primary: string; soft: string; border: string },
+  timeSec: number,
+  baseAlphaOverride?: number
 ) {
   const compact = cardW < 760 || cardH < 600;
   const pad = Math.round(Math.min(cardW, cardH) * 0.062);
 
-  // Elevated translucent dark obsidian card
+  const effectiveAlpha =
+    config.cardFinish === 'matte'
+      ? 0.98
+      : (baseAlphaOverride ?? config.cardOpacity);
+
+  // Elevated card shell
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-  ctx.shadowBlur = 54;
-  ctx.shadowOffsetY = 20;
-  fillRoundedRect(ctx, cardX, cardY, cardW, cardH, 28, `rgba(14, 18, 25, ${surfaceAlpha})`);
+  if (config.cardFinish !== 'minimal') {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+    ctx.shadowBlur = 54;
+    ctx.shadowOffsetY = 20;
+  }
+  fillRoundedRect(
+    ctx,
+    cardX,
+    cardY,
+    cardW,
+    cardH,
+    28,
+    `rgba(14, 18, 25, ${effectiveAlpha.toFixed(2)})`
+  );
   ctx.restore();
-  strokeRoundedRect(ctx, cardX, cardY, cardW, cardH, 28, 'rgba(255, 255, 255, 0.14)', 1.5);
+
+  if (config.cardFinish === 'foil') {
+    drawFoilSweepBorder(ctx, cardX, cardY, cardW, cardH, 28, timeSec, accent.primary);
+  } else if (config.cardFinish !== 'minimal') {
+    strokeRoundedRect(
+      ctx,
+      cardX,
+      cardY,
+      cardW,
+      cardH,
+      28,
+      config.cardFinish === 'matte' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.15)',
+      1.5
+    );
+  }
 
   const ix = cardX + pad;
   const iw = cardW - pad * 2;
   let y = cardY + pad;
 
-  // 1. HERO IDENTITY ROW (Avatar + Big Name + Tagline + Level Badge)
+  // 1. HERO IDENTITY ROW
   const avatarSize = Math.round(Math.min(156, Math.max(108, cardH * 0.21)));
-  drawAvatarBlock(ctx, ix, y, avatarSize, assets.avatarImage, assets.avatarFrameImage, accent.primary);
+  drawAvatarBlock(
+    ctx,
+    ix,
+    y,
+    avatarSize,
+    assets.avatarImage,
+    assets.avatarFrameImage,
+    accent.primary
+  );
 
   const textX = ix + avatarSize + Math.round(pad * 0.72);
   const levelReserve = config.showLevel && config.profile.steamLevel !== null ? 170 : 0;
@@ -320,7 +468,7 @@ function drawProfileCardBody(
   ctx.fillText(truncateCanvasText(ctx, displayName, maxNameW), textX, y + 6);
 
   if (config.tagline.trim()) {
-    ctx.font = `500 ${Math.round(nameFontSize * 0.40)}px ${UI_FONT}`;
+    ctx.font = `500 ${Math.round(nameFontSize * 0.4)}px ${UI_FONT}`;
     ctx.fillStyle = '#A8B3C4';
     ctx.fillText(
       truncateCanvasText(ctx, config.tagline.trim(), maxNameW + levelReserve * 0.35),
@@ -344,130 +492,161 @@ function drawProfileCardBody(
     drawLevelBadge(ctx, ix + iw, y + 6, config.profile.steamLevel, accent, compact ? 0.88 : 1.05);
   }
 
-  y += avatarSize + Math.round(pad * 0.8);
+  y += avatarSize + Math.round(pad * 0.76);
 
   // Subtle horizontal divider
   ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
   ctx.fillRect(ix, y, iw, 1.5);
-  y += Math.round(pad * 0.65);
+  y += Math.round(pad * 0.62);
 
-  // 2. STATS ROW (Prominent numbers above crisp labels)
-  if (config.showStats) {
-    const stats = [
-      {
-        value: config.profile.totalGames !== null ? String(config.profile.totalGames) : 'Private',
-        label: 'Games',
-      },
-      {
-        value:
-          config.profile.totalHours !== null
-            ? `${config.profile.totalHours.toLocaleString()}h`
-            : '—',
-        label: 'Playtime',
-      },
-      {
-        value: config.profile.steamLevel !== null ? String(config.profile.steamLevel) : '—',
-        label: 'Level',
-      },
-      {
-        value: formatYearFromUnix(config.profile.timeCreated),
-        label: 'Joined',
-      },
-    ];
-
-    const colW = iw / stats.length;
+  // 2. REORDERABLE STATS ROW (up to 4)
+  if (config.showStats && config.selectedStats.length > 0) {
+    const activeStats = config.selectedStats.slice(0, 4);
+    const colW = iw / activeStats.length;
     const valSize = compact ? 30 : 38;
     const lblSize = compact ? 16 : 18;
 
-    stats.forEach((st, idx) => {
+    activeStats.forEach((statKey, idx) => {
       const sx = ix + idx * colW;
       ctx.save();
       ctx.font = `800 ${valSize}px ${MONO_FONT}`;
       ctx.fillStyle = '#F5F7FA';
       ctx.textBaseline = 'top';
-      ctx.fillText(st.value, sx, y);
+      ctx.fillText(getStatDisplayValue(statKey, config), sx, y);
 
       ctx.font = `600 ${lblSize}px ${UI_FONT}`;
       ctx.fillStyle = '#8F9BAC';
-      ctx.fillText(st.label, sx, y + valSize + 6);
+      ctx.fillText(ALL_STAT_META[statKey].label, sx, y + valSize + 6);
       ctx.restore();
     });
 
-    y += valSize + lblSize + Math.round(pad * 0.9);
+    y += valSize + lblSize + Math.round(pad * 0.85);
   }
 
   // Reserve bottom footer height for Friend Code + QR
-  const hasFooter = (config.showFriendCode && Boolean(config.profile.friendCode)) || (config.showQrCode && Boolean(assets.qrCanvas));
+  const hasFooter =
+    (config.showFriendCode && Boolean(config.profile.friendCode)) ||
+    (config.showQrCode && Boolean(assets.qrCanvas));
   const qrSize = config.showQrCode && assets.qrCanvas ? (compact ? 104 : 126) : 0;
   const footerH = hasFooter ? Math.max(qrSize, 88) : 0;
   const footerY = cardY + cardH - pad - footerH;
 
-  // 3. FEATURED GAME + TOP GAMES SHOWCASE
-  const availGamesH = footerY - y - (hasFooter ? Math.round(pad * 0.65) : 0);
-  if (config.showTopGames && games.length > 0 && availGamesH >= 88) {
-    const primaryGame = games[0];
-    const secondaryGames = games.slice(1, 3);
-    const hasSecondary = secondaryGames.length > 0 && availGamesH >= 190;
-    const primaryH = hasSecondary ? Math.min(132, Math.round(availGamesH * 0.56)) : Math.min(144, availGamesH);
+  // 3. HIGHLIGHT SECTION (Spotlight / Top 3 / Recent / Custom)
+  const availH = footerY - y - (hasFooter ? Math.round(pad * 0.62) : 0);
+  if (config.showTopGames && availH >= 88) {
+    if (config.highlightMode === 'custom') {
+      const bannerH = Math.min(156, availH);
+      drawFeaturedBanner(
+        ctx,
+        ix,
+        y,
+        iw,
+        bannerH,
+        config.customShowcase.label.trim() || 'HIGHLIGHT',
+        config.customShowcase.title.trim() || 'Custom Showcase',
+        config.customShowcase.subtitle.trim(),
+        assets.customShowcaseImage,
+        accent,
+        compact
+      );
+    } else if (config.highlightMode === 'top3' && games.length > 0) {
+      const count = Math.min(3, games.length);
+      const gap = 14;
+      const tileW = (iw - gap * (count - 1)) / count;
+      const tileH = Math.min(152, availH);
 
-    // Primary Featured Game Banner (title + hours on left, blended Steam art on right)
-    fillRoundedRect(ctx, ix, y, iw, primaryH, 18, 'rgba(24, 30, 40, 0.92)');
-    if (primaryGame.image) {
-      ctx.save();
-      traceRoundedRect(ctx, ix, y, iw, primaryH, 18);
-      ctx.clip();
-      const artW = Math.round(iw * 0.48);
-      drawCoverMedia(ctx, primaryGame.image, ix + iw - artW, y, artW, primaryH, 0.5, 0.5);
-      const blend = ctx.createLinearGradient(ix + iw - artW - 20, y, ix + iw, y);
-      blend.addColorStop(0, 'rgba(24, 30, 40, 1)');
-      blend.addColorStop(0.45, 'rgba(24, 30, 40, 0.65)');
-      blend.addColorStop(1, 'rgba(24, 30, 40, 0.15)');
-      ctx.fillStyle = blend;
-      ctx.fillRect(ix + iw - artW - 20, y, artW + 20, primaryH);
-      ctx.restore();
-    }
-    strokeRoundedRect(ctx, ix, y, iw, primaryH, 18, 'rgba(255, 255, 255, 0.10)', 1.25);
-
-    ctx.save();
-    ctx.font = `700 ${compact ? 14 : 15}px ${MONO_FONT}`;
-    ctx.fillStyle = accent.primary;
-    ctx.textBaseline = 'top';
-    ctx.fillText('MOST PLAYED', ix + 22, y + 18);
-
-    ctx.font = `800 ${compact ? 24 : 30}px ${DISPLAY_FONT}`;
-    ctx.fillStyle = '#F7F9FC';
-    ctx.fillText(truncateCanvasText(ctx, primaryGame.name, iw * 0.62), ix + 22, y + 42);
-
-    ctx.font = `600 ${compact ? 17 : 20}px ${MONO_FONT}`;
-    ctx.fillStyle = '#B8C2D1';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(`${primaryGame.hoursLabel} played`, ix + 22, y + primaryH - 18);
-    ctx.restore();
-
-    // Secondary Top Games Row (#2 and #3)
-    if (hasSecondary) {
-      const secY = y + primaryH + 14;
-      const secH = Math.min(82, footerY - secY - Math.round(pad * 0.55));
-      if (secH >= 58) {
-        const gap = 14;
-        const tileW = (iw - gap * (secondaryGames.length - 1)) / secondaryGames.length;
-        secondaryGames.forEach((g, idx) => {
-          const gx = ix + idx * (tileW + gap);
-          fillRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(22, 27, 36, 0.86)');
-          strokeRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(255, 255, 255, 0.08)', 1);
-
+      games.slice(0, count).forEach((g, idx) => {
+        const gx = ix + idx * (tileW + gap);
+        fillRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(22, 27, 36, 0.92)');
+        if (g.image) {
           ctx.save();
-          ctx.font = `700 ${compact ? 18 : 20}px ${UI_FONT}`;
-          ctx.fillStyle = '#ECEFF4';
-          ctx.textBaseline = 'top';
-          ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 32), gx + 16, secY + 14);
-
-          ctx.font = `600 ${compact ? 15 : 17}px ${MONO_FONT}`;
-          ctx.fillStyle = accent.primary;
-          ctx.textBaseline = 'bottom';
-          ctx.fillText(g.hoursLabel, gx + 16, secY + secH - 12);
+          traceRoundedRect(ctx, gx, y, tileW, tileH, 16);
+          ctx.clip();
+          ctx.globalAlpha = 0.42;
+          drawCoverMedia(ctx, g.image, gx, y, tileW, tileH, 0.5, 0.5);
+          ctx.globalAlpha = 1;
+          const grad = ctx.createLinearGradient(gx, y, gx, y + tileH);
+          grad.addColorStop(0, 'rgba(15, 19, 27, 0.35)');
+          grad.addColorStop(1, 'rgba(15, 19, 27, 0.94)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(gx, y, tileW, tileH);
           ctx.restore();
-        });
+        }
+        strokeRoundedRect(ctx, gx, y, tileW, tileH, 16, 'rgba(255,255,255,0.10)', 1.25);
+
+        ctx.save();
+        ctx.font = `700 ${compact ? 18 : 20}px ${DISPLAY_FONT}`;
+        ctx.fillStyle = '#F5F7FA';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 28), gx + 14, y + tileH - 36);
+
+        ctx.font = `700 ${compact ? 15 : 17}px ${MONO_FONT}`;
+        ctx.fillStyle = accent.primary;
+        ctx.fillText(g.hoursLabel, gx + 14, y + tileH - 12);
+        ctx.restore();
+      });
+    } else if (games.length > 0) {
+      // Spotlight OR Recent Grind mode
+      let featured = games[0];
+      if (config.highlightMode === 'spotlight' && config.spotlightAppId && !config.useManualGames) {
+        const picked =
+          config.profile.topGames.find((g) => g.appid === config.spotlightAppId) ||
+          config.profile.recentGames.find((g) => g.appid === config.spotlightAppId);
+        if (picked) {
+          featured = {
+            appid: picked.appid,
+            name: picked.name,
+            hoursLabel: `${picked.playtimeHours}h`,
+            subtitle: `${picked.playtimeHours}h played`,
+            image: assets.gameHeaders.get(picked.appid) ?? assets.spotlightImage,
+          };
+        }
+      }
+
+      const secondaryGames = games.filter((g) => g.name !== featured.name).slice(0, 2);
+      const hasSecondary = secondaryGames.length > 0 && availH >= 196;
+      const primaryH = hasSecondary
+        ? Math.min(132, Math.round(availH * 0.56))
+        : Math.min(148, availH);
+
+      drawFeaturedBanner(
+        ctx,
+        ix,
+        y,
+        iw,
+        primaryH,
+        config.highlightMode === 'recent' ? 'RECENTLY PLAYED' : 'FEATURED GAME',
+        featured.name,
+        featured.subtitle || `${featured.hoursLabel} played`,
+        featured.image,
+        accent,
+        compact
+      );
+
+      if (hasSecondary) {
+        const secY = y + primaryH + 14;
+        const secH = Math.min(82, footerY - secY - Math.round(pad * 0.52));
+        if (secH >= 56) {
+          const gap = 14;
+          const tileW = (iw - gap * (secondaryGames.length - 1)) / secondaryGames.length;
+          secondaryGames.forEach((g, idx) => {
+            const gx = ix + idx * (tileW + gap);
+            fillRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(22, 27, 36, 0.86)');
+            strokeRoundedRect(ctx, gx, secY, tileW, secH, 14, 'rgba(255, 255, 255, 0.08)', 1);
+
+            ctx.save();
+            ctx.font = `700 ${compact ? 18 : 20}px ${UI_FONT}`;
+            ctx.fillStyle = '#ECEFF4';
+            ctx.textBaseline = 'top';
+            ctx.fillText(truncateCanvasText(ctx, g.name, tileW - 32), gx + 16, secY + 14);
+
+            ctx.font = `600 ${compact ? 15 : 17}px ${MONO_FONT}`;
+            ctx.fillStyle = accent.primary;
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(g.hoursLabel, gx + 16, secY + secH - 12);
+            ctx.restore();
+          });
+        }
       }
     }
   }
@@ -498,13 +677,14 @@ export function renderSteamCard(
   ctx: CanvasRenderingContext2D,
   config: SteamCardConfig,
   assets: SteamRenderAssets,
-  videoElement?: HTMLVideoElement | null
+  videoElement?: HTMLVideoElement | null,
+  timeSec = 0
 ) {
   const { width: W, height: H } = ASPECT_DIMENSIONS[config.aspectRatio];
-  const accent = ACCENT_PALETTES[config.accentTone];
+  const accent = resolveAccentPalette(config.accentTone, config.customAccentHex);
   const displayName =
     config.displayNameOverride.trim() || config.profile.personaName || 'Steam Player';
-  const games = getDisplayGames(config, assets);
+  const games = getHighlightGames(config, assets);
 
   const activeMedia: HTMLImageElement | HTMLVideoElement | null =
     config.backdropType === 'clip' && videoElement && videoElement.videoWidth > 0
@@ -514,7 +694,6 @@ export function renderSteamCard(
   ctx.clearRect(0, 0, W, H);
 
   if (config.layout === 'cinema') {
-    // Profile-First Centered Card floating over the Steam profile's own backdrop (or uploaded shot/clip)
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
@@ -526,20 +705,39 @@ export function renderSteamCard(
       config.backdropFocalY,
       config.scrimStrength
     );
+    drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
 
     const isPortrait = H > W;
-    const cardW = Math.round(isPortrait ? W * 0.88 : W * 0.66);
+    const isLandscape = W > H;
+    const cardW = Math.round(isPortrait ? W * 0.88 : isLandscape ? W * 0.64 : W * 0.84);
     const cardH = Math.round(isPortrait ? H * 0.62 : H * 0.82);
-    const cardX = Math.round((W - cardW) / 2);
+
+    let cardX = Math.round((W - cardW) / 2);
+    if (isLandscape) {
+      const margin = Math.round(W * 0.045);
+      if (config.cardPosition === 'left') cardX = margin;
+      else if (config.cardPosition === 'right') cardX = W - margin - cardW;
+    }
     const cardY = Math.round((H - cardH) / 2);
 
-    drawProfileCardBody(ctx, cardX, cardY, cardW, cardH, config, assets, displayName, games, accent, 0.86);
+    drawProfileCardBody(
+      ctx,
+      cardX,
+      cardY,
+      cardW,
+      cardH,
+      config,
+      assets,
+      displayName,
+      games,
+      accent,
+      timeSec
+    );
 
     if (config.showWatermark) {
       drawMicroWatermark(ctx, W - 28, H - 20, 'right', 16);
     }
   } else if (config.layout === 'dossier') {
-    // Clean split: Profile Card takes primary visual weight, Steam backdrop / clip frames beside it
     ctx.fillStyle = '#090C10';
     ctx.fillRect(0, 0, W, H);
     const pad = Math.round(Math.min(W, H) * 0.042);
@@ -547,26 +745,77 @@ export function renderSteamCard(
 
     if (isVertical) {
       const cardH = Math.round((H - pad * 2) * 0.64);
-      drawProfileCardBody(ctx, pad, pad, W - pad * 2, cardH, config, assets, displayName, games, accent, 0.96);
+      drawProfileCardBody(
+        ctx,
+        pad,
+        pad,
+        W - pad * 2,
+        cardH,
+        config,
+        assets,
+        displayName,
+        games,
+        accent,
+        timeSec,
+        0.96
+      );
 
       const mediaY = pad + cardH + 22;
       const mediaH = H - pad - mediaY;
       ctx.save();
       traceRoundedRect(ctx, pad, mediaY, W - pad * 2, mediaH, 22);
       ctx.clip();
-      drawAmbientCanvasBackdrop(ctx, activeMedia, pad, mediaY, W - pad * 2, mediaH, config.backdropFocalX, config.backdropFocalY, config.scrimStrength * 0.5);
+      drawAmbientCanvasBackdrop(
+        ctx,
+        activeMedia,
+        pad,
+        mediaY,
+        W - pad * 2,
+        mediaH,
+        config.backdropFocalX,
+        config.backdropFocalY,
+        config.scrimStrength * 0.5
+      );
+      drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
       ctx.restore();
       strokeRoundedRect(ctx, pad, mediaY, W - pad * 2, mediaH, 22, 'rgba(255,255,255,0.12)', 1.5);
     } else {
       const cardW = Math.round((W - pad * 2) * 0.58);
-      drawProfileCardBody(ctx, pad, pad, cardW, H - pad * 2, config, assets, displayName, games, accent, 0.96);
+      const cardOnRight = config.cardPosition === 'right';
+      const cardX = cardOnRight ? W - pad - cardW : pad;
+      const mediaX = cardOnRight ? pad : pad + cardW + 24;
+      const mediaW = W - pad * 2 - cardW - 24;
 
-      const mediaX = pad + cardW + 24;
-      const mediaW = W - pad - mediaX;
+      drawProfileCardBody(
+        ctx,
+        cardX,
+        pad,
+        cardW,
+        H - pad * 2,
+        config,
+        assets,
+        displayName,
+        games,
+        accent,
+        timeSec,
+        0.96
+      );
+
       ctx.save();
       traceRoundedRect(ctx, mediaX, pad, mediaW, H - pad * 2, 22);
       ctx.clip();
-      drawAmbientCanvasBackdrop(ctx, activeMedia, mediaX, pad, mediaW, H - pad * 2, config.backdropFocalX, config.backdropFocalY, config.scrimStrength * 0.5);
+      drawAmbientCanvasBackdrop(
+        ctx,
+        activeMedia,
+        mediaX,
+        pad,
+        mediaW,
+        H - pad * 2,
+        config.backdropFocalX,
+        config.backdropFocalY,
+        config.scrimStrength * 0.5
+      );
+      drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
       ctx.restore();
       strokeRoundedRect(ctx, mediaX, pad, mediaW, H - pad * 2, 22, 'rgba(255,255,255,0.12)', 1.5);
     }
@@ -575,7 +824,6 @@ export function renderSteamCard(
       drawMicroWatermark(ctx, W - pad, H - 16, 'right', 15);
     }
   } else if (config.layout === 'poster') {
-    // 9:16 Reels / Highlight Poster: Profile card dominates cleanly over clip/backdrop
     drawAmbientCanvasBackdrop(
       ctx,
       activeMedia,
@@ -587,19 +835,32 @@ export function renderSteamCard(
       config.backdropFocalY,
       config.scrimStrength * 0.72
     );
+    drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
 
     const pad = Math.round(Math.min(W, H) * 0.055);
     const cardW = W - pad * 2;
     const cardH = Math.round(H * 0.56);
     const cardY = H - pad - cardH;
 
-    drawProfileCardBody(ctx, pad, cardY, cardW, cardH, config, assets, displayName, games, accent, 0.90);
+    drawProfileCardBody(
+      ctx,
+      pad,
+      cardY,
+      cardW,
+      cardH,
+      config,
+      assets,
+      displayName,
+      games,
+      accent,
+      timeSec,
+      Math.max(0.84, config.cardOpacity)
+    );
 
     if (config.showWatermark) {
       drawMicroWatermark(ctx, W - pad, H - 16, 'right', 16);
     }
   } else {
-    // Collector Card: Tight floating profile card (supports transparent outer PNG!)
     if (!config.transparentOuter) {
       drawAmbientCanvasBackdrop(
         ctx,
@@ -612,6 +873,7 @@ export function renderSteamCard(
         config.backdropFocalY,
         Math.min(0.88, config.scrimStrength + 0.16)
       );
+      drawAmbientEffect(ctx, W, H, config.effect, config.effectDensity, timeSec, accent.primary);
     }
 
     const pad = Math.round(Math.min(W, H) * 0.07);
@@ -626,7 +888,8 @@ export function renderSteamCard(
       displayName,
       games,
       accent,
-      0.95
+      timeSec,
+      Math.max(0.9, config.cardOpacity)
     );
 
     if (config.showWatermark) {

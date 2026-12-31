@@ -35,6 +35,7 @@ const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps) {
   const config = useStudioStore((s) => s.config);
   const uploadedBackdropUrl = useStudioStore((s) => s.uploadedBackdropUrl);
+  const customShowcaseImageUrl = useStudioStore((s) => s.customShowcaseImageUrl);
   const clipBlob = useStudioStore((s) => s.clipBlob);
   const clipObjectUrl = useStudioStore((s) => s.clipObjectUrl);
   const createShareableUrl = useStudioStore((s) => s.createShareableUrl);
@@ -68,7 +69,11 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     setPngBusy(true);
     setStatusMessage(null);
     try {
-      const assets = await preloadSteamRenderAssets(config, uploadedBackdropUrl);
+      const assets = await preloadSteamRenderAssets(
+        config,
+        uploadedBackdropUrl,
+        customShowcaseImageUrl
+      );
       const { blob, dataUrl } = await renderSteamCardToPng(config, assets, getPreviewVideo());
       setPngPreviewUrl(dataUrl);
       const mode = await deliverExportFile(blob, `${baseName}-bannrr.png`);
@@ -87,13 +92,17 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     setStatusMessage(null);
 
     try {
-      const assets = await preloadSteamRenderAssets(config, uploadedBackdropUrl);
+      const assets = await preloadSteamRenderAssets(
+        config,
+        uploadedBackdropUrl,
+        customShowcaseImageUrl
+      );
       const result = await exportSteamCardMp4({
         config,
         assets,
         clipBlob,
         clipObjectUrl,
-        fps: 30,
+        fps: config.exportFps,
         onProgress: (pct, stage) => {
           setMp4Progress(pct);
           setMp4Stage(stage);
@@ -218,8 +227,8 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
                   <div className="text-base font-extrabold text-white">Export MP4</div>
                   <div className="mt-0.5 text-sm font-semibold text-[#D6C39A] tabular-nums">
                     {hasClip
-                      ? `${clipDuration.toFixed(1)}s · ${config.clip.muted ? 'Muted' : 'Audio'}`
-                      : '4.0s Loop'}
+                      ? `${clipDuration.toFixed(1)}s · ${config.exportFps} FPS`
+                      : `4.0s · ${config.exportFps} FPS`}
                   </div>
                 </div>
               </motion.button>

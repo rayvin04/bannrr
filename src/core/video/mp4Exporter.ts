@@ -176,20 +176,20 @@ export async function exportSteamCardMp4(options: Mp4ExportOptions): Promise<Mp4
         const t = i / fps;
         if (exportVideo) {
           await seekVideo(exportVideo, trimStart + t);
-          renderSteamCard(ctx, config, assets, exportVideo);
+          renderSteamCard(ctx, config, assets, exportVideo, t);
         } else {
-          // Subtle slow-drift cinema motion for static screenshot MP4 loop
-          const drift = Math.sin((t / durationSec) * Math.PI * 2) * 0.025;
+          // Smooth animated loop with deterministic effects & subtle focal drift
+          const drift = Math.sin((t / durationSec) * Math.PI * 2) * 0.018;
           const animatedConfig: SteamCardConfig = {
             ...config,
             backdropFocalX: Math.min(1, Math.max(0, config.backdropFocalX + drift)),
           };
-          renderSteamCard(ctx, animatedConfig, assets, null);
+          renderSteamCard(ctx, animatedConfig, assets, null, t);
         }
 
         await videoSource.add(t, frameDuration);
         const pct = Math.round(14 + ((i + 1) / totalFrames) * 80);
-        onProgress?.(pct, `Encoding frame ${i + 1} / ${totalFrames}`);
+        onProgress?.(pct, `Encoding ${i + 1} / ${totalFrames}`);
       }
 
       videoSource.close();
@@ -239,11 +239,11 @@ export async function exportSteamCardMp4(options: Mp4ExportOptions): Promise<Mp4
     const t = i / fps;
     if (exportVideo) {
       await seekVideo(exportVideo, trimStart + t);
-      renderSteamCard(ctx, config, assets, exportVideo);
+      renderSteamCard(ctx, config, assets, exportVideo, t);
     } else {
-      renderSteamCard(ctx, config, assets, null);
+      renderSteamCard(ctx, config, assets, null, t);
     }
-    onProgress?.(Math.round(15 + ((i + 1) / totalFrames) * 80), `Recording frame ${i + 1} / ${totalFrames}`);
+    onProgress?.(Math.round(15 + ((i + 1) / totalFrames) * 80), `Recording ${i + 1} / ${totalFrames}`);
     await new Promise((r) => setTimeout(r, Math.round(1000 / fps)));
   }
 

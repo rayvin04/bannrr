@@ -30,6 +30,7 @@ interface StudioStore {
   hydrated: boolean;
   savedSlots: SteamCardConfig[];
   uploadedBackdropUrl: string | null;
+  customShowcaseImageUrl: string | null;
   clipObjectUrl: string | null;
   clipBlob: Blob | null;
 
@@ -39,6 +40,8 @@ interface StudioStore {
   patchConfig: (partial: Partial<SteamCardConfig>, recordHistory?: boolean) => void;
   applySteamProfile: (profile: SteamProfileData) => void;
   uploadCustomBackdrop: (file: File) => Promise<void>;
+  uploadCustomShowcaseImage: (file: File) => Promise<void>;
+  clearCustomShowcaseImage: () => void;
   uploadHighlightClip: (file: File, duration: number) => Promise<void>;
   clearHighlightClip: () => void;
   undo: () => void;
@@ -67,23 +70,34 @@ function scheduleAutosave(config: SteamCardConfig) {
 async function hydrateMediaUrls(
   config: SteamCardConfig,
   currentBackdropUrl: string | null,
+  currentShowcaseUrl: string | null,
   currentClipUrl: string | null
 ): Promise<{
   uploadedBackdropUrl: string | null;
+  customShowcaseImageUrl: string | null;
   clipObjectUrl: string | null;
   clipBlob: Blob | null;
 }> {
   let uploadedBackdropUrl: string | null = null;
+  let customShowcaseImageUrl: string | null = null;
   let clipObjectUrl: string | null = null;
   let clipBlob: Blob | null = null;
 
   if (currentBackdropUrl) URL.revokeObjectURL(currentBackdropUrl);
+  if (currentShowcaseUrl) URL.revokeObjectURL(currentShowcaseUrl);
   if (currentClipUrl) URL.revokeObjectURL(currentClipUrl);
 
   if (config.uploadedBackdropBlobId) {
     const rec = await getMediaBlob(config.uploadedBackdropBlobId);
     if (rec?.blob) {
       uploadedBackdropUrl = URL.createObjectURL(rec.blob);
+    }
+  }
+
+  if (config.customShowcase?.imageBlobId) {
+    const rec = await getMediaBlob(config.customShowcase.imageBlobId);
+    if (rec?.blob) {
+      customShowcaseImageUrl = URL.createObjectURL(rec.blob);
     }
   }
 
@@ -95,7 +109,35 @@ async function hydrateMediaUrls(
     }
   }
 
-  return { uploadedBackdropUrl, clipObjectUrl, clipBlob };
+  return { uploadedBackdropUrl, customShowcaseImageUrl, clipObjectUrl, clipBlob };
+}
+
+function mergeWithDefaults(draft: Partial<SteamCardConfig>): SteamCardConfig {
+  const defaults = createDefaultSteamConfig();
+  return {
+    ...defaults,
+    ...draft,
+    profile:
+      draft.profile?.isDemo && draft.profile.avatarUrl?.startsWith('/backdrops/')
+        ? defaults.profile
+        : {
+            ...defaults.profile,
+            ...(draft.profile ?? {}),
+          },
+    backdropType: normalizeBackdropType(draft.backdropType),
+    selectedStats:
+      Array.isArray(draft.selectedStats) && draft.selectedStats.length > 0
+        ? draft.selectedStats
+        : defaults.selectedStats,
+    customShowcase: {
+      ...defaults.customShowcase,
+      ...(draft.customShowcase ?? {}),
+    },
+    clip: {
+      ...defaults.clip,
+      ...(draft.clip ?? {}),
+    },
+  };
 }
 
 function tryReadHashConfig(): SteamCardConfig | null {
@@ -107,21 +149,19 @@ function tryReadHashConfig(): SteamCardConfig | null {
     const json = LZString.decompressFromEncodedURIComponent(encoded);
     if (!json) return null;
     const parsed = JSON.parse(json) as Partial<SteamCardConfig>;
-    return {
-      ...createDefaultSteamConfig(),
+    return mergeWithDefaults({
       ...parsed,
       uploadedBackdropBlobId: null,
       backdropType: 'steam',
+      customShowcase: {
+        ...(parsed.customShowcase ?? createDefaultSteamConfig().customShowcase),
+        imageBlobId: null,
+      },
       clip: {
-        blobId: null,
-        fileName: null,
-        duration: 0,
-        trimStart: 0,
-        trimEnd: 0,
-        muted: false,
+        ...createDefaultSteamConfig().clip,
         highlightTag: parsed.clip?.highlightTag ?? 'HIGHLIGHT',
       },
-    };
+    });
   } catch {
     return null;
   }
@@ -135,6 +175,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   hydrated: false,
   savedSlots: [],
   uploadedBackdropUrl: null,
+  customShowcaseImageUrl: null,
   clipObjectUrl: null,
   clipBlob: null,
 
@@ -145,23 +186,13 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     const draft = shared ?? (await loadActiveSteamDraft()) ?? createDefaultSteamConfig();
     const slots = await listSavedSlots();
 
-    const defaults = createDefaultSteamConfig();
-    const merged: SteamCardConfig = {
-      ...defaults,
-      ...draft,
-      // Migrate old demo profiles that pointed to local Batman screenshots
-      profile:
-        draft.profile?.isDemo && draft.profile.avatarUrl?.startsWith('/backdrops/')
-          ? defaults.profile
-          : (draft.profile ?? defaults.profile),
-      backdropType: normalizeBackdropType(draft.backdropType),
-      clip: {
-        ...defaults.clip,
-        ...(draft.clip ?? {}),
-      },
-    };
-
-    const media = await hydrateMediaUrls(merged, get().uploadedBackdropUrl, get().clipObjectUrl);
+    const merged = mergeWithDefaults(draft);
+    const media = await hydrateMediaUrls(
+      merged,
+      get().uploadedBackdropUrl,
+      get().customShowcaseImageUrl,
+      get().clipObjectUrl
+    );
 
     if (merged.backdropType === 'upload' && !media.uploadedBackdropUrl) {
       merged.backdropType = 'steam';
@@ -174,6 +205,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       config: merged,
       savedSlots: slots,
       uploadedBackdropUrl: media.uploadedBackdropUrl,
+      customShowcaseImageUrl: media.customShowcaseImageUrl,
       clipObjectUrl: media.clipObjectUrl,
       clipBlob: media.clipBlob,
       hydrated: true,
@@ -211,7 +243,11 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       profile,
       displayNameOverride: '',
       slotName: profile.personaName,
-      backdropType: prev.backdropType === 'upload' || prev.backdropType === 'clip' ? prev.backdropType : 'steam',
+      spotlightAppId: profile.topGames[0]?.appid ?? null,
+      backdropType:
+        prev.backdropType === 'upload' || prev.backdropType === 'clip'
+          ? prev.backdropType
+          : 'steam',
       useManualGames: profile.isPrivateGames && prev.useManualGames,
     }));
   },
@@ -228,6 +264,35 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       uploadedBackdropBlobId: rec.id,
       backdropFocalX: 0.5,
       backdropFocalY: 0.5,
+    }));
+  },
+
+  uploadCustomShowcaseImage: async (file) => {
+    const rec = await putMediaBlob('image', file, file.name);
+    const oldUrl = get().customShowcaseImageUrl;
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    const nextUrl = URL.createObjectURL(rec.blob);
+    set({ customShowcaseImageUrl: nextUrl });
+    get().updateConfig((prev) => ({
+      ...prev,
+      highlightMode: 'custom',
+      customShowcase: {
+        ...prev.customShowcase,
+        imageBlobId: rec.id,
+      },
+    }));
+  },
+
+  clearCustomShowcaseImage: () => {
+    const oldUrl = get().customShowcaseImageUrl;
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    set({ customShowcaseImageUrl: null });
+    get().updateConfig((prev) => ({
+      ...prev,
+      customShowcase: {
+        ...prev.customShowcase,
+        imageBlobId: null,
+      },
     }));
   },
 
@@ -301,14 +366,17 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   resetToDemo: () => {
     const fresh = createDefaultSteamConfig();
     const oldBg = get().uploadedBackdropUrl;
+    const oldShow = get().customShowcaseImageUrl;
     const oldClip = get().clipObjectUrl;
     if (oldBg) URL.revokeObjectURL(oldBg);
+    if (oldShow) URL.revokeObjectURL(oldShow);
     if (oldClip) URL.revokeObjectURL(oldClip);
     set((state) => ({
       config: fresh,
       past: [...state.past.slice(-(MAX_HISTORY - 1)), state.config],
       future: [],
       uploadedBackdropUrl: null,
+      customShowcaseImageUrl: null,
       clipObjectUrl: null,
       clipBlob: null,
     }));
@@ -324,18 +392,19 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   loadSlot: async (slotId) => {
     const slot = get().savedSlots.find((s) => s.id === slotId);
     if (!slot) return;
-    const media = await hydrateMediaUrls(slot, get().uploadedBackdropUrl, get().clipObjectUrl);
-    const next: SteamCardConfig = {
-      ...createDefaultSteamConfig(),
-      ...slot,
-      backdropType: normalizeBackdropType(slot.backdropType),
-      updatedAt: Date.now(),
-    };
+    const next = mergeWithDefaults({ ...slot, updatedAt: Date.now() });
+    const media = await hydrateMediaUrls(
+      next,
+      get().uploadedBackdropUrl,
+      get().customShowcaseImageUrl,
+      get().clipObjectUrl
+    );
     set((state) => ({
       config: next,
       past: [...state.past.slice(-(MAX_HISTORY - 1)), state.config],
       future: [],
       uploadedBackdropUrl: media.uploadedBackdropUrl,
+      customShowcaseImageUrl: media.customShowcaseImageUrl,
       clipObjectUrl: media.clipObjectUrl,
       clipBlob: media.clipBlob,
     }));
@@ -352,11 +421,14 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     try {
       const parsed = JSON.parse(raw) as Partial<SteamCardConfig>;
       if (!parsed || !parsed.profile) return false;
-      const merged: SteamCardConfig = {
-        ...createDefaultSteamConfig(),
+      const merged = mergeWithDefaults({
         ...parsed,
         uploadedBackdropBlobId: null,
         backdropType: 'steam',
+        customShowcase: {
+          ...(parsed.customShowcase ?? createDefaultSteamConfig().customShowcase),
+          imageBlobId: null,
+        },
         clip: {
           ...createDefaultSteamConfig().clip,
           ...(parsed.clip ?? {}),
@@ -366,7 +438,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
           trimStart: 0,
           trimEnd: 0,
         },
-      };
+      });
       get().updateConfig(() => merged);
       return true;
     } catch {
@@ -380,6 +452,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       {
         ...config,
         uploadedBackdropBlobId: null,
+        customShowcase: { ...config.customShowcase, imageBlobId: null },
         clip: { ...config.clip, blobId: null, fileName: null },
       },
       null,
@@ -393,6 +466,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
       ...config,
       uploadedBackdropBlobId: null,
       backdropType: 'steam' as const,
+      customShowcase: { ...config.customShowcase, imageBlobId: null },
       clip: { highlightTag: config.clip.highlightTag },
     };
     const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(lightweight));

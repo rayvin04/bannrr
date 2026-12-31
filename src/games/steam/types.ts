@@ -2,9 +2,23 @@ export type SteamLayoutId = 'cinema' | 'dossier' | 'poster' | 'collector';
 
 export type AspectRatioId = '16:9' | '4:5' | '9:16' | '1:1';
 
-export type AccentToneId = 'steel' | 'brass' | 'crimson' | 'frost' | 'emerald';
+export type AccentToneId = 'steel' | 'brass' | 'crimson' | 'frost' | 'emerald' | 'auto';
 
 export type BackdropSourceType = 'steam' | 'upload' | 'clip';
+
+export type CardPositionId = 'left' | 'center' | 'right';
+
+export type CardFinishId = 'glass' | 'matte' | 'foil' | 'minimal';
+
+export type HighlightModeId = 'spotlight' | 'top3' | 'recent' | 'custom';
+
+export type StatKeyId = 'games' | 'hours' | 'level' | 'joined' | 'badges' | 'friends';
+
+export type EffectTypeId = 'none' | 'rain' | 'dust' | 'embers' | 'snow';
+
+export type EffectDensityId = 'low' | 'med' | 'high';
+
+export type ExportFps = 30 | 60;
 
 export interface SteamGameItem {
   appid: number;
@@ -33,6 +47,8 @@ export interface SteamProfileData {
   steamLevel: number | null;
   totalGames: number | null;
   totalHours: number | null;
+  badgesCount: number | null;
+  friendsCount: number | null;
   isPrivateGames: boolean;
   topGames: SteamGameItem[];
   recentGames: SteamGameItem[];
@@ -56,16 +72,29 @@ export interface ClipSettings {
   highlightTag: string;
 }
 
+export interface CustomShowcaseData {
+  label: string;
+  title: string;
+  subtitle: string;
+  imageBlobId: string | null;
+}
+
 export interface SteamCardConfig {
   id: string;
   slotName: string;
   updatedAt: number;
   profile: SteamProfileData;
-  // User-editable overrides
+  // Identity overrides
   displayNameOverride: string;
   tagline: string;
   manualGames: { name: string; hours: string }[];
   useManualGames: boolean;
+  // Highlight customization
+  highlightMode: HighlightModeId;
+  spotlightAppId: number | null;
+  customShowcase: CustomShowcaseData;
+  // Reorderable stats (up to 4 displayed)
+  selectedStats: StatKeyId[];
   // Visibility toggles
   showLevel: boolean;
   showStats: boolean;
@@ -74,18 +103,35 @@ export interface SteamCardConfig {
   showFriendCode: boolean;
   showQrCode: boolean;
   showWatermark: boolean;
-  // Visual & Media
+  // Layout & Style
   layout: SteamLayoutId;
+  cardPosition: CardPositionId;
   aspectRatio: AspectRatioId;
   accentTone: AccentToneId;
+  customAccentHex: string;
+  cardFinish: CardFinishId;
+  cardOpacity: number; // 0.70..1.0
+  // Media & Effects
   backdropType: BackdropSourceType;
   uploadedBackdropBlobId: string | null;
   backdropFocalX: number;
   backdropFocalY: number;
   scrimStrength: number;
   transparentOuter: boolean;
+  effect: EffectTypeId;
+  effectDensity: EffectDensityId;
+  exportFps: ExportFps;
   clip: ClipSettings;
 }
+
+export const ALL_STAT_META: Record<StatKeyId, { label: string }> = {
+  games: { label: 'Games' },
+  hours: { label: 'Playtime' },
+  level: { label: 'Level' },
+  joined: { label: 'Joined' },
+  badges: { label: 'Badges' },
+  friends: { label: 'Friends' },
+};
 
 export const ASPECT_DIMENSIONS: Record<
   AspectRatioId,
@@ -98,7 +144,7 @@ export const ASPECT_DIMENSIONS: Record<
 };
 
 export const ACCENT_PALETTES: Record<
-  AccentToneId,
+  Exclude<AccentToneId, 'auto'>,
   { label: string; primary: string; soft: string; border: string }
 > = {
   steel: {
@@ -133,10 +179,25 @@ export const ACCENT_PALETTES: Record<
   },
 };
 
-/**
- * Curated Batman & LEGO screenshots used strictly as the website's own background cover
- * (never baked into the user's Steam card).
- */
+export function resolveAccentPalette(
+  tone: AccentToneId,
+  customHex: string
+): { label: string; primary: string; soft: string; border: string } {
+  if (tone !== 'auto') {
+    return ACCENT_PALETTES[tone];
+  }
+  const hex = /^#[0-9a-fA-F]{6}$/.test(customHex) ? customHex : '#D4A853';
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return {
+    label: 'Auto',
+    primary: hex,
+    soft: `rgba(${r}, ${g}, ${b}, 0.18)`,
+    border: `rgba(${r}, ${g}, ${b}, 0.42)`,
+  };
+}
+
 export const SITE_WALLPAPERS: SiteWallpaperAsset[] = [
   { id: 'batman-gotham-overlook', label: 'Gotham Overlook', url: '/backdrops/batman-gotham-overlook.jpg' },
   { id: 'batman-cowl', label: 'Cowl Suit-Up', url: '/backdrops/batman-cowl.jpg' },
@@ -151,35 +212,61 @@ export const DEMO_STEAM_PROFILE: SteamProfileData = {
   friendCode: '852079950',
   personaName: 'Nightwatch',
   profileUrl: 'https://steamcommunity.com/profiles/76561198812345678',
-  avatarUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/capsule_231x87.jpg',
+  avatarUrl:
+    'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/capsule_231x87.jpg',
   countryCode: 'PH',
   timeCreated: 1546300800,
   personaState: 1,
   steamLevel: 42,
   totalGames: 84,
   totalHours: 1428,
+  badgesCount: 27,
+  friendsCount: 64,
   isPrivateGames: false,
   topGames: [
     {
       appid: 200260,
       name: 'Batman: Arkham City GOTY',
       playtimeHours: 118,
-      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/header.jpg',
+      playtime2WeeksHours: 14.5,
+      headerUrl:
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/header.jpg',
     },
     {
       appid: 920210,
       name: 'LEGO Star Wars: Skywalker Saga',
       playtimeHours: 74,
-      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/920210/header.jpg',
+      playtime2WeeksHours: 8.2,
+      headerUrl:
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/920210/header.jpg',
     },
     {
       appid: 829110,
       name: 'LEGO DC Super-Villains',
       playtimeHours: 51,
-      headerUrl: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/829110/header.jpg',
+      playtime2WeeksHours: 4.1,
+      headerUrl:
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/829110/header.jpg',
     },
   ],
-  recentGames: [],
+  recentGames: [
+    {
+      appid: 200260,
+      name: 'Batman: Arkham City GOTY',
+      playtimeHours: 118,
+      playtime2WeeksHours: 14.5,
+      headerUrl:
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/header.jpg',
+    },
+    {
+      appid: 920210,
+      name: 'LEGO Star Wars: Skywalker Saga',
+      playtimeHours: 74,
+      playtime2WeeksHours: 8.2,
+      headerUrl:
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/920210/header.jpg',
+    },
+  ],
   cosmetics: {
     profileBackgroundUrl:
       'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/200260/library_hero.jpg',
@@ -201,6 +288,15 @@ export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
       { name: 'LEGO DC Super-Villains', hours: '51' },
     ],
     useManualGames: false,
+    highlightMode: 'spotlight',
+    spotlightAppId: null,
+    customShowcase: {
+      label: 'NOW PLAYING',
+      title: 'Batman: Arkham City',
+      subtitle: '100% Riddler Run',
+      imageBlobId: null,
+    },
+    selectedStats: ['games', 'hours', 'level', 'joined'],
     showLevel: true,
     showStats: true,
     showTopGames: true,
@@ -209,14 +305,21 @@ export function createDefaultSteamConfig(id = 'active-steam'): SteamCardConfig {
     showQrCode: true,
     showWatermark: true,
     layout: 'cinema',
+    cardPosition: 'center',
     aspectRatio: '16:9',
     accentTone: 'steel',
+    customAccentHex: '#D4A853',
+    cardFinish: 'glass',
+    cardOpacity: 0.86,
     backdropType: 'steam',
     uploadedBackdropBlobId: null,
     backdropFocalX: 0.5,
     backdropFocalY: 0.5,
     scrimStrength: 0.55,
     transparentOuter: false,
+    effect: 'none',
+    effectDensity: 'med',
+    exportFps: 30,
     clip: {
       blobId: null,
       fileName: null,
