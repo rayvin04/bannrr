@@ -49,7 +49,7 @@ export default function OpenGraphImage() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div style={{ fontSize: '68px', fontWeight: 800, lineHeight: 1.08 }}>
-            Steam Profile Cards & Highlight Clips
+            Steam & MLBB Gamer Cards & Clips
           </div>
           <div style={{ fontSize: '28px', fontWeight: 600, color: '#9BA6B8' }}>
             Zero login · Browser-native PNG & 60 FPS MP4 · Open Source
@@ -69,7 +69,7 @@ export default function OpenGraphImage() {
           }}
         >
           <span>bannrr.r4yv.tech</span>
-          <span style={{ color: '#8F9BAC' }}>Steam · MLBB Soon</span>
+          <span style={{ color: '#8F9BAC' }}>Steam · Mobile Legends</span>
         </div>
       </div>
     ),

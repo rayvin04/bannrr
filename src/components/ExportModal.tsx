@@ -11,18 +11,23 @@ import {
   Image as ImageIcon,
   Link2,
   Loader2,
+  MessageSquareText,
   X,
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
+import { useMlbbStore } from '@/core/state/useMlbbStore';
 import {
   deliverExportFile,
   isInAppBrowser,
+  renderMlbbCardToPng,
   renderSteamCardToPng,
   slugifyFilename,
 } from '@/core/export/download';
-import { exportSteamCardMp4 } from '@/core/video/mp4Exporter';
+import { exportMlbbCardMp4, exportSteamCardMp4 } from '@/core/video/mp4Exporter';
 import { ASPECT_DIMENSIONS } from '@/games/steam/types';
 import { preloadSteamRenderAssets } from '@/games/steam/renderer';
+import { preloadMlbbRenderAssets } from '@/games/mlbb/renderer';
+import { formatMlbbLfCaption } from '@/games/mlbb/types';
 
 interface ExportModalProps {
   open: boolean;
@@ -33,13 +38,23 @@ interface ExportModalProps {
 const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 
 export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps) {
-  const config = useStudioStore((s) => s.config);
-  const uploadedBackdropUrl = useStudioStore((s) => s.uploadedBackdropUrl);
-  const customShowcaseImageUrl = useStudioStore((s) => s.customShowcaseImageUrl);
-  const clipBlob = useStudioStore((s) => s.clipBlob);
-  const clipObjectUrl = useStudioStore((s) => s.clipObjectUrl);
-  const createShareableUrl = useStudioStore((s) => s.createShareableUrl);
-  const exportBackupJson = useStudioStore((s) => s.exportBackupJson);
+  const activeGame = useStudioStore((s) => s.activeGame);
+  const steamConfig = useStudioStore((s) => s.config);
+  const steamBgUrl = useStudioStore((s) => s.uploadedBackdropUrl);
+  const steamShowcaseUrl = useStudioStore((s) => s.customShowcaseImageUrl);
+  const steamClipBlob = useStudioStore((s) => s.clipBlob);
+  const steamClipUrl = useStudioStore((s) => s.clipObjectUrl);
+  const createSteamShareUrl = useStudioStore((s) => s.createShareableUrl);
+  const exportSteamBackup = useStudioStore((s) => s.exportBackupJson);
+
+  const mlbbConfig = useMlbbStore((s) => s.config);
+  const mlbbAvatarUrl = useMlbbStore((s) => s.avatarUrl);
+  const mlbbBgUrl = useMlbbStore((s) => s.uploadedBackdropUrl);
+  const mlbbHeroUrl = useMlbbStore((s) => s.heroCutoutUrl);
+  const mlbbClipBlob = useMlbbStore((s) => s.clipBlob);
+  const mlbbClipUrl = useMlbbStore((s) => s.clipObjectUrl);
+  const createMlbbShareUrl = useMlbbStore((s) => s.createShareableUrl);
+  const exportMlbbBackup = useMlbbStore((s) => s.exportBackupJson);
 
   const [inApp, setInApp] = useState(false);
   const [pngBusy, setPngBusy] = useState(false);
@@ -48,6 +63,7 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   const [mp4Progress, setMp4Progress] = useState(0);
   const [mp4Stage, setMp4Stage] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,23 +78,46 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     return () => window.removeEventListener('keydown', onKey);
   }, [open, mp4Busy, onClose]);
 
-  const dims = ASPECT_DIMENSIONS[config.aspectRatio];
-  const baseName = slugifyFilename(config.displayNameOverride || config.profile.personaName);
-  const hasClip = config.backdropType === 'clip' && Boolean(clipObjectUrl);
+  const isMlbb = activeGame === 'mlbb';
+  const aspectRatio = isMlbb ? mlbbConfig.aspectRatio : steamConfig.aspectRatio;
+  const exportFps = isMlbb ? mlbbConfig.exportFps : steamConfig.exportFps;
+  const dims = ASPECT_DIMENSIONS[aspectRatio];
+  const baseName = slugifyFilename(
+    isMlbb
+      ? mlbbConfig.layout === 'squad'
+        ? mlbbConfig.squadName || 'mlbb-squad'
+        : mlbbConfig.ign || 'mlbb-card'
+      : steamConfig.displayNameOverride || steamConfig.profile.personaName
+  );
+  const hasClip = isMlbb
+    ? mlbbConfig.backdropType === 'clip' && Boolean(mlbbClipUrl)
+    : steamConfig.backdropType === 'clip' && Boolean(steamClipUrl);
   const clipDuration = hasClip
-    ? Math.max(1, Math.min(15, config.clip.trimEnd - config.clip.trimStart))
+    ? isMlbb
+      ? Math.max(1, Math.min(15, mlbbConfig.clip.trimEnd - mlbbConfig.clip.trimStart))
+      : Math.max(1, Math.min(15, steamConfig.clip.trimEnd - steamConfig.clip.trimStart))
     : 4;
 
   async function handleExportPng() {
     setPngBusy(true);
     setStatusMessage(null);
     try {
-      const assets = await preloadSteamRenderAssets(
-        config,
-        uploadedBackdropUrl,
-        customShowcaseImageUrl
-      );
-      const { blob, dataUrl } = await renderSteamCardToPng(config, assets, getPreviewVideo());
+      const { blob, dataUrl } = isMlbb
+        ? await renderMlbbCardToPng(
+            mlbbConfig,
+            await preloadMlbbRenderAssets(mlbbConfig, {
+              avatarUrl: mlbbAvatarUrl,
+              uploadedBackdropUrl: mlbbBgUrl,
+              heroCutoutUrl: mlbbHeroUrl,
+            }),
+            getPreviewVideo()
+          )
+        : await renderSteamCardToPng(
+            steamConfig,
+            await preloadSteamRenderAssets(steamConfig, steamBgUrl, steamShowcaseUrl),
+            getPreviewVideo()
+          );
+
       setPngPreviewUrl(dataUrl);
       const mode = await deliverExportFile(blob, `${baseName}-bannrr.png`);
       setStatusMessage(mode === 'shared' ? 'Shared PNG' : `Saved ${baseName}-bannrr.png`);
@@ -96,22 +135,34 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     setStatusMessage(null);
 
     try {
-      const assets = await preloadSteamRenderAssets(
-        config,
-        uploadedBackdropUrl,
-        customShowcaseImageUrl
-      );
-      const result = await exportSteamCardMp4({
-        config,
-        assets,
-        clipBlob,
-        clipObjectUrl,
-        fps: config.exportFps,
-        onProgress: (pct, stage) => {
-          setMp4Progress(pct);
-          setMp4Stage(stage);
-        },
-      });
+      const result = isMlbb
+        ? await exportMlbbCardMp4({
+            config: mlbbConfig,
+            assets: await preloadMlbbRenderAssets(mlbbConfig, {
+              avatarUrl: mlbbAvatarUrl,
+              uploadedBackdropUrl: mlbbBgUrl,
+              heroCutoutUrl: mlbbHeroUrl,
+            }),
+            clipBlob: mlbbClipBlob,
+            clipObjectUrl: mlbbClipUrl,
+            fps: mlbbConfig.exportFps,
+            onProgress: (pct, stage) => {
+              setMp4Progress(pct);
+              setMp4Stage(stage);
+            },
+          })
+        : await exportSteamCardMp4({
+            config: steamConfig,
+            assets: await preloadSteamRenderAssets(steamConfig, steamBgUrl, steamShowcaseUrl),
+            clipBlob: steamClipBlob,
+            clipObjectUrl: steamClipUrl,
+            fps: steamConfig.exportFps,
+            onProgress: (pct, stage) => {
+              setMp4Progress(pct);
+              setMp4Stage(stage);
+            },
+          });
+
       const filename = `${baseName}-bannrr.${result.extension}`;
       await deliverExportFile(result.blob, filename);
       setStatusMessage(`Saved ${filename}`);
@@ -123,7 +174,7 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
   }
 
   async function handleCopyShareLink() {
-    const url = createShareableUrl();
+    const url = isMlbb ? createMlbbShareUrl() : createSteamShareUrl();
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
@@ -133,8 +184,18 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
     }
   }
 
+  async function handleCopyLfCaption() {
+    try {
+      await navigator.clipboard.writeText(formatMlbbLfCaption(mlbbConfig));
+      setCopiedCaption(true);
+      setTimeout(() => setCopiedCaption(false), 2000);
+    } catch {
+      setStatusMessage('Copy failed');
+    }
+  }
+
   function handleDownloadJsonBackup() {
-    const json = exportBackupJson();
+    const json = isMlbb ? exportMlbbBackup() : exportSteamBackup();
     const blob = new Blob([json], { type: 'application/json' });
     void deliverExportFile(blob, `${baseName}.bannrr.json`);
     setStatusMessage('Saved backup');
@@ -168,7 +229,7 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
               <div>
                 <h2 className="text-2xl font-extrabold text-balance text-white">Export</h2>
                 <p className="mt-1 font-[family-name:var(--font-mono)] text-sm font-semibold text-[#9AA4B4] tabular-nums">
-                  {dims.width}×{dims.height} · {config.aspectRatio}
+                  {dims.width}×{dims.height} · {aspectRatio}
                 </p>
               </div>
               <button
@@ -208,9 +269,9 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
                 <div>
                   <div className="text-base font-extrabold text-white">Export PNG</div>
                   <div className="mt-0.5 text-sm font-semibold text-[#9AA4B4]">
-                    {config.layout === 'collector' && config.transparentOuter
+                    {!isMlbb && steamConfig.layout === 'collector' && steamConfig.transparentOuter
                       ? 'Clear Margin'
-                      : 'Full Resolution'}
+                      : 'Editable PNG'}
                   </div>
                 </div>
               </motion.button>
@@ -234,8 +295,8 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
                   <div className="text-base font-extrabold text-white">Export MP4</div>
                   <div className="mt-0.5 text-sm font-semibold text-[#D6C39A] tabular-nums">
                     {hasClip
-                      ? `${clipDuration.toFixed(1)}s · ${config.exportFps} FPS`
-                      : `4.0s · ${config.exportFps} FPS`}
+                      ? `${clipDuration.toFixed(1)}s · ${exportFps} FPS`
+                      : `4.0s · ${exportFps} FPS`}
                   </div>
                 </div>
               </motion.button>
@@ -272,6 +333,24 @@ export function ExportModal({ open, onClose, getPreviewVideo }: ExportModalProps
                   alt="Exported PNG Preview"
                   className="max-h-56 w-full rounded-xl object-contain"
                 />
+              </div>
+            ) : null}
+
+            {isMlbb ? (
+              <div className="mt-4">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleCopyLfCaption()}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#D4A853]/35 bg-[#D4A853]/12 text-sm font-bold text-[#F2DAA7] transition-colors hover:bg-[#D4A853]/20"
+                >
+                  {copiedCaption ? (
+                    <Check className="size-4 text-[#6EC498]" />
+                  ) : (
+                    <MessageSquareText className="size-4" />
+                  )}
+                  {copiedCaption ? 'Copied LF Post Caption' : 'Copy FB / Discord LF Caption'}
+                </motion.button>
               </div>
             ) : null}
 

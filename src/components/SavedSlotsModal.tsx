@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookmarkPlus, FolderOpen, Trash2, Upload, X } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
+import { useMlbbStore } from '@/core/state/useMlbbStore';
+import { MlbbIcon, SteamIcon } from './BrandIcons';
 
 interface SavedSlotsModalProps {
   open: boolean;
@@ -13,19 +15,31 @@ interface SavedSlotsModalProps {
 const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 
 export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
-  const config = useStudioStore((s) => s.config);
-  const savedSlots = useStudioStore((s) => s.savedSlots);
-  const saveCurrentAsSlot = useStudioStore((s) => s.saveCurrentAsSlot);
-  const loadSlot = useStudioStore((s) => s.loadSlot);
-  const removeSlot = useStudioStore((s) => s.removeSlot);
-  const importBackupJson = useStudioStore((s) => s.importBackupJson);
+  const activeGame = useStudioStore((s) => s.activeGame);
+  const steamConfig = useStudioStore((s) => s.config);
+  const steamSlots = useStudioStore((s) => s.savedSlots);
+  const saveSteamSlot = useStudioStore((s) => s.saveCurrentAsSlot);
+  const loadSteamSlot = useStudioStore((s) => s.loadSlot);
+  const removeSteamSlot = useStudioStore((s) => s.removeSlot);
+  const importSteamBackup = useStudioStore((s) => s.importBackupJson);
+
+  const mlbbConfig = useMlbbStore((s) => s.config);
+  const mlbbSlots = useMlbbStore((s) => s.savedSlots);
+  const saveMlbbSlot = useMlbbStore((s) => s.saveCurrentAsSlot);
+  const loadMlbbSlot = useMlbbStore((s) => s.loadSlot);
+  const removeMlbbSlot = useMlbbStore((s) => s.removeSlot);
+  const importMlbbBackup = useMlbbStore((s) => s.importBackupJson);
 
   const [slotName, setSlotName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const isMlbb = activeGame === 'mlbb';
+  const savedSlots = isMlbb ? mlbbSlots : steamSlots;
+
   useEffect(() => {
     if (!open) return;
+    setImportError(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -35,9 +49,17 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
 
   async function handleSave(e?: FormEvent) {
     e?.preventDefault();
-    const label =
-      slotName.trim() || `${config.displayNameOverride || config.profile.personaName} · ${config.layout}`;
-    await saveCurrentAsSlot(label);
+    if (isMlbb) {
+      const label =
+        slotName.trim() ||
+        `${mlbbConfig.layout === 'squad' ? mlbbConfig.squadName : mlbbConfig.ign} · ${mlbbConfig.layout}`;
+      await saveMlbbSlot(label);
+    } else {
+      const label =
+        slotName.trim() ||
+        `${steamConfig.displayNameOverride || steamConfig.profile.personaName} · ${steamConfig.layout}`;
+      await saveSteamSlot(label);
+    }
     setSlotName('');
   }
 
@@ -45,7 +67,7 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
     if (!file) return;
     setImportError(null);
     const text = await file.text();
-    const ok = await importBackupJson(text);
+    const ok = isMlbb ? await importMlbbBackup(text) : await importSteamBackup(text);
     if (ok) {
       onClose();
     } else {
@@ -78,7 +100,12 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
-              <h2 className="text-2xl font-extrabold text-balance text-white">Saved Cards</h2>
+              <div className="flex items-center gap-2.5">
+                {isMlbb ? <MlbbIcon className="size-5" /> : <SteamIcon className="size-5 text-white" />}
+                <h2 className="text-2xl font-extrabold text-balance text-white">
+                  {isMlbb ? 'Saved MLBB Cards' : 'Saved Cards'}
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={onClose}
@@ -132,7 +159,8 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
                         type="button"
                         whileTap={{ scale: 0.95 }}
                         onClick={async () => {
-                          await loadSlot(slot.id);
+                          if (isMlbb) await loadMlbbSlot(slot.id);
+                          else await loadSteamSlot(slot.id);
                           onClose();
                         }}
                         className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/12 px-3 text-sm font-bold text-white hover:bg-white/18"
@@ -143,7 +171,9 @@ export function SavedSlotsModal({ open, onClose }: SavedSlotsModalProps) {
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.94 }}
-                        onClick={() => removeSlot(slot.id)}
+                        onClick={() =>
+                          isMlbb ? removeMlbbSlot(slot.id) : removeSteamSlot(slot.id)
+                        }
                         aria-label={`Delete ${slot.slotName}`}
                         className="rounded-lg p-2 text-[#9AA4B4] hover:bg-[#D95B66]/18 hover:text-[#F8C2C7]"
                       >

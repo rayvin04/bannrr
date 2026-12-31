@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  Check,
   CheckCircle2,
   ClipboardPaste,
+  Copy,
   Download,
   Info,
   Loader2,
@@ -16,8 +18,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useStudioStore } from '@/core/state/useStudioStore';
+import { useMlbbStore } from '@/core/state/useMlbbStore';
 import { fetchSteamProfile } from '@/games/steam/api';
-import { MlbbIcon, MlbbLogo, SteamIcon } from '@/components/BrandIcons';
+import { MlbbIcon, SteamIcon } from '@/components/BrandIcons';
 import { cn } from '@/lib/cn';
 
 interface TopBarProps {
@@ -30,20 +33,36 @@ const SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.28 };
 export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copiedUid, setCopiedUid] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
     kind: 'error' | 'info' | 'ok';
     text: string;
   } | null>(null);
-  const [showMlbb, setShowMlbb] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const pastLen = useStudioStore((s) => s.past.length);
-  const futureLen = useStudioStore((s) => s.future.length);
-  const savedCount = useStudioStore((s) => s.savedSlots.length);
-  const undo = useStudioStore((s) => s.undo);
-  const redo = useStudioStore((s) => s.redo);
+  const activeGame = useStudioStore((s) => s.activeGame);
+  const setActiveGame = useStudioStore((s) => s.setActiveGame);
+  const steamPastLen = useStudioStore((s) => s.past.length);
+  const steamFutureLen = useStudioStore((s) => s.future.length);
+  const steamSavedCount = useStudioStore((s) => s.savedSlots.length);
+  const steamUndo = useStudioStore((s) => s.undo);
+  const steamRedo = useStudioStore((s) => s.redo);
   const applySteamProfile = useStudioStore((s) => s.applySteamProfile);
+
+  const mlbbConfig = useMlbbStore((s) => s.config);
+  const mlbbPatchConfig = useMlbbStore((s) => s.patchConfig);
+  const mlbbPastLen = useMlbbStore((s) => s.past.length);
+  const mlbbFutureLen = useMlbbStore((s) => s.future.length);
+  const mlbbSavedCount = useMlbbStore((s) => s.savedSlots.length);
+  const mlbbUndo = useMlbbStore((s) => s.undo);
+  const mlbbRedo = useMlbbStore((s) => s.redo);
+
+  const pastLen = activeGame === 'mlbb' ? mlbbPastLen : steamPastLen;
+  const futureLen = activeGame === 'mlbb' ? mlbbFutureLen : steamFutureLen;
+  const savedCount = activeGame === 'mlbb' ? mlbbSavedCount : steamSavedCount;
+  const undo = activeGame === 'mlbb' ? mlbbUndo : steamUndo;
+  const redo = activeGame === 'mlbb' ? mlbbRedo : steamRedo;
 
   function showToast(kind: 'error' | 'info' | 'ok', text: string) {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -94,6 +113,21 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
     }
   }
 
+  async function handleCopyUid() {
+    const uidText = mlbbConfig.zoneId.trim()
+      ? `${mlbbConfig.uid.trim()} (${mlbbConfig.zoneId.trim()})`
+      : mlbbConfig.uid.trim();
+    if (!uidText) return;
+    try {
+      await navigator.clipboard.writeText(uidText);
+      setCopiedUid(true);
+      showToast('ok', `Copied ${uidText}`);
+      setTimeout(() => setCopiedUid(false), 1800);
+    } catch {
+      showToast('error', 'Copy failed');
+    }
+  }
+
   return (
     <>
       <header className="bannrr-glass sticky top-0 z-30 border-b border-white/10 bg-[#0C0F14]/82 backdrop-blur-xl">
@@ -105,69 +139,127 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
             <div className="flex items-center rounded-xl bg-white/[0.06] p-1">
               <button
                 type="button"
-                className="relative rounded-lg px-3.5 py-1.5 text-sm font-bold text-white"
+                onClick={() => setActiveGame('steam')}
+                className={cn(
+                  'relative rounded-lg px-3.5 py-1.5 text-sm font-bold transition-colors',
+                  activeGame === 'steam' ? 'text-white' : 'text-[#9AA4B4] hover:text-white'
+                )}
               >
-                <motion.span
-                  layoutId="active-game-pill"
-                  transition={SPRING}
-                  className="absolute inset-0 rounded-lg bg-white/14"
-                />
+                {activeGame === 'steam' ? (
+                  <motion.span
+                    layoutId="active-game-pill"
+                    transition={SPRING}
+                    className="absolute inset-0 rounded-lg bg-white/14"
+                  />
+                ) : null}
                 <span className="relative z-10 flex items-center gap-2">
-                  <SteamIcon className="size-4 text-white" />
+                  <SteamIcon className="size-4" />
                   <span>Steam</span>
                 </span>
               </button>
-              <motion.button
+
+              <button
                 type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setShowMlbb(true)}
-                className="flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-bold text-[#9AA4B4] transition-colors hover:text-white"
+                onClick={() => setActiveGame('mlbb')}
+                className={cn(
+                  'relative rounded-lg px-3.5 py-1.5 text-sm font-bold transition-colors',
+                  activeGame === 'mlbb' ? 'text-white' : 'text-[#9AA4B4] hover:text-white'
+                )}
               >
-                <MlbbIcon className="size-[17px]" />
-                <span>MLBB</span>
-                <span className="rounded-md bg-[#D4A853]/20 px-1.5 py-0.5 text-xs font-bold text-[#E5BF6F]">
-                  Soon
+                {activeGame === 'mlbb' ? (
+                  <motion.span
+                    layoutId="active-game-pill"
+                    transition={SPRING}
+                    className="absolute inset-0 rounded-lg bg-white/14"
+                  />
+                ) : null}
+                <span className="relative z-10 flex items-center gap-2">
+                  <MlbbIcon className="size-[17px]" />
+                  <span>MLBB</span>
                 </span>
-              </motion.button>
+              </button>
             </div>
           </div>
 
-          {/* Direct Steam Lookup with 1-Tap Paste */}
-          <form
-            onSubmit={handleLookup}
-            className="order-3 flex w-full max-w-xl flex-1 items-center gap-2 lg:order-2"
-          >
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C96A8]" />
+          {/* Center Control: Steam Lookup OR MLBB Quick IGN + UID Bar */}
+          {activeGame === 'steam' ? (
+            <form
+              onSubmit={handleLookup}
+              className="order-3 flex w-full max-w-xl flex-1 items-center gap-2 lg:order-2"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C96A8]" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Steam URL, ID, or Friend Code"
+                  aria-label="Steam profile lookup"
+                  className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] pr-11 pl-10 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                />
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={handlePaste}
+                  title="Paste from clipboard"
+                  aria-label="Paste Steam ID"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1.5 text-[#8C96A8] transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <ClipboardPaste className="size-4" />
+                </motion.button>
+              </div>
+              <motion.button
+                type="submit"
+                whileTap={{ scale: 0.97 }}
+                disabled={loading || !query.trim()}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/14 bg-white/10 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/16 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+                Load
+              </motion.button>
+            </form>
+          ) : (
+            <div className="order-3 flex w-full max-w-xl flex-1 items-center gap-2 lg:order-2">
               <input
                 type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Steam URL, ID, or Friend Code"
-                aria-label="Steam profile lookup"
-                className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] pr-11 pl-10 text-[15px] font-semibold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+                value={mlbbConfig.ign}
+                onChange={(e) => mlbbPatchConfig({ ign: e.target.value })}
+                placeholder="MLBB IGN"
+                aria-label="MLBB player name"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-[15px] font-bold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
+              />
+              <input
+                type="text"
+                value={mlbbConfig.uid}
+                onChange={(e) => mlbbPatchConfig({ uid: e.target.value })}
+                placeholder="UID"
+                aria-label="MLBB UID"
+                className="h-11 w-32 rounded-xl border border-white/12 bg-white/[0.06] px-3 text-sm font-bold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none sm:w-36"
+              />
+              <input
+                type="text"
+                value={mlbbConfig.zoneId}
+                onChange={(e) => mlbbPatchConfig({ zoneId: e.target.value })}
+                placeholder="Zone"
+                aria-label="MLBB Server ID"
+                className="h-11 w-20 rounded-xl border border-white/12 bg-white/[0.06] px-2.5 text-center text-sm font-bold text-white placeholder-[#7C8698] transition-colors focus:border-[#D4A853] focus:bg-white/[0.09] focus:outline-none"
               />
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={handlePaste}
-                title="Paste from clipboard"
-                aria-label="Paste Steam ID"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1.5 text-[#8C96A8] transition-colors hover:bg-white/10 hover:text-white"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => void handleCopyUid()}
+                title="Copy MLBB UID"
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/14 bg-white/10 px-3.5 text-sm font-bold text-white transition-colors hover:bg-white/16"
               >
-                <ClipboardPaste className="size-4" />
+                {copiedUid ? (
+                  <Check className="size-4 text-[#6EC498]" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
+                <span className="hidden sm:inline">ID</span>
               </motion.button>
             </div>
-            <motion.button
-              type="submit"
-              whileTap={{ scale: 0.97 }}
-              disabled={loading || !query.trim()}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/14 bg-white/10 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/16 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-              Load
-            </motion.button>
-          </form>
+          )}
 
           {/* Actions */}
           <div className="order-2 flex items-center gap-2 lg:order-3">
@@ -262,76 +354,6 @@ export function TopBar({ onOpenExport, onOpenSaved }: TopBarProps) {
           ) : null}
         </AnimatePresence>
       </div>
-
-      {/* MLBB Next Module Sheet */}
-      <AnimatePresence>
-        {showMlbb ? (
-          <motion.div
-            key="mlbb-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-            onClick={() => setShowMlbb(false)}
-          >
-            <motion.div
-              key="mlbb-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Mobile Legends upcoming studio"
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={SPRING}
-              className="w-full max-w-md rounded-2xl border border-white/14 bg-[#12161D] p-6 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <span className="inline-block rounded-lg bg-[#D4A853]/20 px-2.5 py-1 text-xs font-bold text-[#E5BF6F]">
-                    Next Studio
-                  </span>
-                  <div className="mt-3">
-                    <MlbbLogo className="h-10 w-auto" />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowMlbb(false)}
-                  aria-label="Close"
-                  className="rounded-xl p-2 text-[#9AA4B4] hover:bg-white/10 hover:text-white"
-                >
-                  <X className="size-5" />
-                </button>
-              </div>
-
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                {['LF Duo & 5-Man', 'AI Hero Cutout', 'Savage MP4 Clips', 'Role & Rank Icons'].map(
-                  (item) => (
-                    <div
-                      key={item}
-                      className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-sm font-bold text-[#E6EAF0]"
-                    >
-                      {item}
-                    </div>
-                  )
-                )}
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowMlbb(false)}
-                className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#F3F5F8] text-[15px] font-extrabold text-[#090B0E] transition-colors hover:bg-white"
-              >
-                <SteamIcon className="size-4 text-[#090B0E]" />
-                Back to Steam
-              </motion.button>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
     </>
   );
 }

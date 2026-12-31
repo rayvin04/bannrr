@@ -2,6 +2,8 @@
 
 import { ASPECT_DIMENSIONS, type SteamCardConfig } from '@/games/steam/types';
 import { renderSteamCard, type SteamRenderAssets } from '@/games/steam/renderer';
+import type { MlbbCardConfig } from '@/games/mlbb/types';
+import { renderMlbbCard, type MlbbRenderAssets } from '@/games/mlbb/renderer';
 import { embedSceneInPng } from './pngMetadata';
 
 export function isInAppBrowser(): boolean {
@@ -50,6 +52,44 @@ export async function renderSteamCardToPng(
     uploadedBackdropBlobId: null,
     backdropType: 'steam',
     customShowcase: { ...config.customShowcase, imageBlobId: null },
+    clip: { ...config.clip, blobId: null, fileName: null },
+  });
+  const blob = await embedSceneInPng(rawBlob, sceneJson);
+  const dataUrl = canvas.toDataURL('image/png');
+  return { blob, dataUrl };
+}
+
+export async function renderMlbbCardToPng(
+  config: MlbbCardConfig,
+  assets: MlbbRenderAssets,
+  videoElement?: HTMLVideoElement | null
+): Promise<{ blob: Blob; dataUrl: string }> {
+  const { width, height } = ASPECT_DIMENSIONS[config.aspectRatio];
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not initialize PNG export canvas');
+
+  renderMlbbCard(ctx, config, assets, videoElement, 0);
+
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('PNG export failed'));
+      },
+      'image/png',
+      1
+    );
+  });
+
+  const sceneJson = JSON.stringify({
+    ...config,
+    uploadedBackdropBlobId: null,
+    avatarBlobId: null,
+    backdropType: 'arena',
+    heroCutout: { ...config.heroCutout, blobId: null },
     clip: { ...config.clip, blobId: null, fileName: null },
   });
   const blob = await embedSceneInPng(rawBlob, sceneJson);

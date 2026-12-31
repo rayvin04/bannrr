@@ -3,18 +3,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useStudioStore } from '@/core/state/useStudioStore';
-import { saveActiveSteamDraft } from '@/core/db/dexie';
+import { useMlbbStore } from '@/core/state/useMlbbStore';
+import { saveActiveMlbbDraft, saveActiveSteamDraft } from '@/core/db/dexie';
 import { SITE_WALLPAPERS } from '@/games/steam/types';
 import { TopBar } from './TopBar';
 import { ExportModal } from './ExportModal';
 import { SavedSlotsModal } from './SavedSlotsModal';
 import { SteamEditor } from '@/games/steam/SteamEditor';
 import { SteamStage } from '@/games/steam/SteamStage';
+import { MlbbEditor } from '@/games/mlbb/MlbbEditor';
+import { MlbbStage } from '@/games/mlbb/MlbbStage';
 
 export function BannrrStudio() {
-  const hydrate = useStudioStore((s) => s.hydrate);
-  const undo = useStudioStore((s) => s.undo);
-  const redo = useStudioStore((s) => s.redo);
+  const activeGame = useStudioStore((s) => s.activeGame);
+  const hydrateSteam = useStudioStore((s) => s.hydrate);
+  const hydrateMlbb = useMlbbStore((s) => s.hydrate);
   const siteWallpaperIndex = useStudioStore((s) => s.siteWallpaperIndex);
 
   const [exportOpen, setExportOpen] = useState(false);
@@ -24,12 +27,14 @@ export function BannrrStudio() {
   const siteWallpaper = SITE_WALLPAPERS[siteWallpaperIndex] ?? SITE_WALLPAPERS[0];
 
   useEffect(() => {
-    void hydrate();
-  }, [hydrate]);
+    void hydrateSteam();
+    void hydrateMlbb();
+  }, [hydrateSteam, hydrateMlbb]);
 
   useEffect(() => {
     const flush = () => {
       void saveActiveSteamDraft(useStudioStore.getState().config);
+      void saveActiveMlbbDraft(useMlbbStore.getState().config);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
@@ -49,23 +54,28 @@ export function BannrrStudio() {
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
       }
 
+      const isMlbb = useStudioStore.getState().activeGame === 'mlbb';
+      const doUndo = isMlbb ? useMlbbStore.getState().undo : useStudioStore.getState().undo;
+      const doRedo = isMlbb ? useMlbbStore.getState().redo : useStudioStore.getState().redo;
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
+        if (e.shiftKey) doRedo();
+        else doUndo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        redo();
+        doRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -88,8 +98,17 @@ export function BannrrStudio() {
           />
 
           <main className="flex flex-1 flex-col-reverse lg:flex-row lg:overflow-hidden">
-            <SteamEditor />
-            <SteamStage videoRef={previewVideoRef} onOpenExport={() => setExportOpen(true)} />
+            {activeGame === 'mlbb' ? (
+              <>
+                <MlbbEditor />
+                <MlbbStage videoRef={previewVideoRef} onOpenExport={() => setExportOpen(true)} />
+              </>
+            ) : (
+              <>
+                <SteamEditor />
+                <SteamStage videoRef={previewVideoRef} onOpenExport={() => setExportOpen(true)} />
+              </>
+            )}
           </main>
         </div>
 

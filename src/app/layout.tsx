@@ -19,11 +19,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL('https://bannrr.r4yv.tech'),
   title: 'Bannrr — Gamer Banner Studio',
-  description: 'Open-source Steam profile cards and MP4 gameplay highlight banners in your browser.',
+  description: 'Open-source Steam & MLBB gamer cards, squad rosters, and MP4 highlight banners in your browser.',
   manifest: '/manifest.webmanifest',
   openGraph: {
     title: 'Bannrr — Gamer Banner Studio',
-    description: 'Zero-login Steam profile cards and 60 FPS MP4 highlight banners in your browser.',
+    description: 'Zero-login Steam & Mobile Legends gamer cards and 60 FPS MP4 highlight banners in your browser.',
     url: 'https://bannrr.r4yv.tech',
     siteName: 'Bannrr',
     type: 'website',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Bannrr — Gamer Banner Studio',
-    description: 'Zero-login Steam profile cards and 60 FPS MP4 highlight banners in your browser.',
+    description: 'Zero-login Steam & Mobile Legends gamer cards and 60 FPS MP4 highlight banners in your browser.',
   },
 };
 

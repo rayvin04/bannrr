@@ -36,7 +36,10 @@ import { evictCanvasImage } from '@/core/canvas/primitives';
 const MAX_HISTORY = 30;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
+export type ActiveGameId = 'steam' | 'mlbb';
+
 interface StudioStore {
+  activeGame: ActiveGameId;
   config: SteamCardConfig;
   siteWallpaperIndex: number;
   past: SteamCardConfig[];
@@ -48,6 +51,7 @@ interface StudioStore {
   clipObjectUrl: string | null;
   clipBlob: Blob | null;
 
+  setActiveGame: (game: ActiveGameId) => void;
   hydrate: () => Promise<void>;
   cycleSiteWallpaper: () => void;
   updateConfig: (updater: (prev: SteamCardConfig) => SteamCardConfig, recordHistory?: boolean) => void;
@@ -243,6 +247,7 @@ function tryReadHashConfig(): SteamCardConfig | null {
 }
 
 export const useStudioStore = create<StudioStore>((set, get) => ({
+  activeGame: 'steam',
   config: createDefaultSteamConfig(),
   siteWallpaperIndex: 0,
   past: [],
@@ -254,8 +259,32 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
   clipObjectUrl: null,
   clipBlob: null,
 
+  setActiveGame: (game) => {
+    set({ activeGame: game });
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('bannrr-active-game', game);
+      } catch {
+        // ignore storage quota/privacy restrictions
+      }
+    }
+  },
+
   hydrate: async () => {
     if (get().hydrated) return;
+
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    let initialGame: ActiveGameId = 'steam';
+    if (hash.startsWith('#m=')) {
+      initialGame = 'mlbb';
+    } else if (!hash.startsWith('#b=') && typeof window !== 'undefined') {
+      try {
+        const stored = window.localStorage.getItem('bannrr-active-game');
+        if (stored === 'mlbb' || stored === 'steam') initialGame = stored;
+      } catch {
+        // ignore
+      }
+    }
 
     const shared = tryReadHashConfig();
     const draft = shared ?? (await loadActiveSteamDraft()) ?? createDefaultSteamConfig();
@@ -277,6 +306,7 @@ export const useStudioStore = create<StudioStore>((set, get) => ({
     }
 
     set({
+      activeGame: initialGame,
       config: merged,
       savedSlots: slots,
       uploadedBackdropUrl: media.uploadedBackdropUrl,
