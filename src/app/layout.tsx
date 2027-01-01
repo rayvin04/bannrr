@@ -27,11 +27,13 @@ export const metadata: Metadata = {
     url: 'https://bannrr.r4yv.tech',
     siteName: 'Bannrr',
     type: 'website',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Bannrr — Steam & MLBB Gamer Cards' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Bannrr — Gamer Banner Studio',
     description: 'Zero-login Steam & Mobile Legends gamer cards and 60 FPS MP4 highlight banners in your browser.',
+    images: ['/og-image.png'],
   },
 };
 

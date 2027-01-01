@@ -73,9 +73,14 @@ export async function fetchSteamProfile(query: string): Promise<
   { ok: true; data: SteamProfileData } | { ok: false; error: SteamLookupError }
 > {
   const res = await fetch(`/api/steam?q=${encodeURIComponent(query.trim())}`);
-  const payload = await res.json().catch(() => null);
+  const payload = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    code?: SteamLookupError['code'];
+    message?: string;
+    data?: SteamProfileData;
+  } | null;
 
-  if (!res.ok || !payload?.ok) {
+  if (!res.ok || !payload?.ok || !payload.data) {
     return {
       ok: false,
       error: {
@@ -86,7 +91,7 @@ export async function fetchSteamProfile(query: string): Promise<
     };
   }
 
-  return { ok: true, data: payload.data as SteamProfileData };
+  return { ok: true, data: payload.data };
 }
 
 /**
