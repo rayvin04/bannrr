@@ -37,10 +37,10 @@ function getAllowedCorsOrigin(req: NextRequest): string | null {
     const host = parsed.hostname.toLowerCase();
     if (
       host === 'bannrr.r4yv.tech' ||
-      host === 'bannrr.vercel.app' ||
+      host === 'bannrr.rayvin-gianan.workers.dev' ||
       host === 'localhost' ||
       host === '127.0.0.1' ||
-      host.endsWith('.vercel.app')
+      host.endsWith('.workers.dev')
     ) {
       return origin;
     }

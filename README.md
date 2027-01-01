@@ -30,7 +30,14 @@ npm install
 cp .env.example .env.local
 # Optional: add STEAM_API_KEY (free at steamcommunity.com/dev/apikey)
 # Demo Mode & MLBB Studio work without an API key
-npm run dev
+npm run dev:vinext
+```
+
+### Deploy to Cloudflare Workers
+
+```bash
+npm run build:vinext
+npm run deploy:vinext
 ```
 
 ## License & Notices
